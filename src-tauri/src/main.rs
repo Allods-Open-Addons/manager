@@ -1,6 +1,9 @@
+mod catalog;
+mod store;
 mod trust;
-fn main() {
-    tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .unwrap();
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let (v, _) = catalog::refresh().await?;
+    println!("{}", v["serial"]);
+    Ok(())
 }
