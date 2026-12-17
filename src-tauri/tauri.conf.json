@@ -3,7 +3,7 @@
   "identifier": "org.allodsopenaddons.manager",
   "version": "0.2.0",
   "build": {
-    "frontendDist": "../web"
+    "frontendDist": "../web/ui"
   },
   "app": {
     "windows": [
@@ -12,7 +12,8 @@
         "width": 1280,
         "height": 860,
         "minWidth": 980,
-        "minHeight": 660
+        "minHeight": 660,
+        "visible": false
       }
     ],
     "security": {

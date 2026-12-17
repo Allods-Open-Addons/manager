@@ -1,155 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
 const { JSDOM } = require("jsdom");
-const { scan } = require("../desktop/library.cjs");
-const { filterItems, defaults, fmt } = require("../model.cjs");
+const { filterItems, defaults, fmt } = require("../web/model.cjs");
 const { setTimeout: delay } = require("node:timers/promises");
-const { whenClosed, gameState } = require("../desktop/game.cjs");
-const closed = async () => "closed";
-test("block scans and other operations while playing or if status is unknown", async () => {
-  for (const state of ["running", "unknown"]) {
-    const probe = async () => state;
-    let called = false;
-    await assert.rejects(
-      whenClosed(() => {
-        called = true;
-      }, probe),
-    );
-    assert.equal(called, false);
-    await assert.rejects(scan("missing", [], probe), {
-      code: state.toUpperCase(),
-    });
-  }
-  let calls = 0;
-  await assert.rejects(
-    whenClosed(
-      async () => 1,
-      async () => (calls++ ? "running" : "closed"),
-    ),
-    { code: "RUNNING" },
-  );
-  assert.equal(
-    await gameState(async () => ({ stdout: '"AOGame.exe","12","Console"' })),
-    "running",
-  );
-  assert.equal(
-    await gameState(async () => ({ stdout: '"launcher.exe","12","Console"' })),
-    "closed",
-  );
-  assert.equal(await gameState(async () => ({ stdout: "" })), "unknown");
-});
-test("verify signed files and PAK, reject copied manifests and unrelated addons", async (t) => {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "aoa game "));
-  t.after(() => fs.rm(temp, { recursive: true, force: true }));
-  const dir = path.join(temp, "data", "Mods", "Addons");
-  const folder = path.join(dir, "Demo");
-  await fs.mkdir(folder, { recursive: true });
-  const digest = (b) =>
-    "sha256:" +
-    require("node:crypto").createHash("sha256").update(b).digest("hex");
-  const files = {};
-  const zip = new (require("yazl").ZipFile)();
-  for (const [key, value] of Object.entries({
-    "addon-manifest.yaml": "name: Demo",
-    "AddonDesc.(UIAddon).xdb": "xml",
-    "main.lua": "-- script",
-  })) {
-    files[key] = digest(value);
-    await fs.writeFile(path.join(folder, key), value);
-    zip.addBuffer(Buffer.from(value), "Mods/Addons/Demo/" + key);
-  }
-  zip.end();
-  const data = await require("node:stream/consumers").buffer(zip.outputStream);
-  const archive = path.join(dir, "Demo.pak");
-  await fs.writeFile(archive, data);
-  const base = { name: "Demo", id: "one", version: "1", files };
-  const trusted = [base, { ...base, id: "two", pak: true, hash: digest(data) }];
-  const list = async () =>
-    (await scan(temp, trusted, closed)).items.map((x) => x.id).sort();
-  assert.deepEqual(await list(), ["one", "two"]);
-  for (const chosen of [
-    dir,
-    path.dirname(dir),
-    path.dirname(path.dirname(dir)),
-  ])
-    assert.equal((await scan(chosen, trusted, closed)).folder, temp);
-  assert.deepEqual((await scan(temp, [], closed)).items, []);
-  async function replaceArchive(changes = {}, skip = "") {
-    const out = new (require("yazl").ZipFile)();
-    for (const key of new Set([
-      ...Object.keys(files),
-      ...Object.keys(changes),
-    ])) {
-      if (key === skip) continue;
-      out.addBuffer(
-        changes[key] !== undefined
-          ? Buffer.from(changes[key])
-          : await fs.readFile(path.join(folder, key)),
-        "Mods/Addons/Demo/" + key,
-        { compress: false },
-      );
-    }
-    out.end();
-    await fs.writeFile(
-      archive,
-      await require("node:stream/consumers").buffer(out.outputStream),
-    );
-  }
-  await replaceArchive();
-  assert.notEqual(digest(await fs.readFile(archive)), digest(data));
-  assert.deepEqual(await list(), ["one", "two"]);
-  const { approvedVersions } = require("../desktop/registry.cjs");
-  const old = {
-    asset: "Demo.pak",
-    version: "1",
-    digest: digest(data),
-    fileHashes: files,
-  };
-  const current = {
-    id: "demo",
-    manifest: { name: "Demo" },
-    release: { version: "2", asset: "Demo.zip", digest: digest("new") },
-  };
-  const resource = {
-    fileHashes: { ...files, "main.lua": digest("new") },
-    history: [old],
-  };
-  const versions = approvedVersions(current, resource, new Set());
-  assert.deepEqual((await scan(temp, versions, closed)).items, [
-    { name: "Demo", id: "demo", version: "1" },
-  ]);
-  assert.deepEqual(
-    (
-      await scan(
-        temp,
-        approvedVersions(current, resource, new Set([old.digest])),
-        closed,
-      )
-    ).items,
-    [],
-  );
-  for (const changes of [
-    { "main.lua": "changed" },
-    { "extra.lua": "added" },
-    { "addon-manifest.yaml": "different" },
-  ]) {
-    await replaceArchive(changes);
-    assert.deepEqual(await list(), ["one"]);
-  }
-  await replaceArchive({}, "addon-manifest.yaml");
-  assert.deepEqual(await list(), ["one"]);
-  await fs.writeFile(path.join(folder, "extra.lua"), "");
-  assert.deepEqual(await list(), []);
-  await fs.unlink(path.join(folder, "extra.lua"));
-  await fs.writeFile(path.join(folder, "main.lua"), "changed");
-  assert.deepEqual(await list(), []);
-  await fs.writeFile(path.join(folder, "main.lua"), "-- script");
-  await fs.unlink(path.join(folder, "addon-manifest.yaml"));
-  assert.deepEqual(await list(), []);
-});
 const addon = {
   name: "Example",
   installName: "Example",
@@ -211,7 +65,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
       items: [{ name: "Local", id: "Local" }],
     }),
   };
-  w.eval(await fs.readFile("app.js", "utf8"));
+  w.eval(await fs.readFile("web/ui/app.js", "utf8"));
   async function element(selector) {
     for (let i = 0; i < 60; i++) {
       const node = w.document.querySelector(selector);

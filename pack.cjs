@@ -1,41 +1,23 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const electron = require("electron");
-const { name, productName, version, main } = require("./package.json");
-if (process.platform !== "win32")
-  throw Error("Build the Windows package on Windows");
-const dest = path.resolve("dist", productName);
-const app = path.join(dest, "resources", "app");
-fs.cpSync(path.dirname(electron), dest, {
-  recursive: true,
-  filter: (source) =>
-    !["default_app.asar", "electron.exe"].includes(path.basename(source)),
-});
-fs.copyFileSync(electron, path.join(dest, productName + ".exe"));
-for (const file of [
-  "index.html",
-  "style.css",
-  "app.js",
-  "app.js.LEGAL.txt",
-  "trust/1.root.json",
-  "desktop/preload.cjs",
-]) {
-  const target = path.join(app, file);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.copyFileSync(file, target);
+const { spawnSync } = require("node:child_process");
+const out = path.resolve("dist", "tauri", "Allods Open Addons.exe");
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.copyFileSync("src-tauri/target/release/aoa-manager.exe", out);
+console.log(out);
+if (process.argv.includes("--smoke")) {
+  const start = performance.now();
+  const result = spawnSync(out, ["--smoke"], {
+    windowsHide: true,
+    stdio: "inherit",
+    timeout: 70000,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw Error("Desktop check failed: " + result.status);
+  console.log(
+    "WebView2 and Registry OK, " +
+      Math.round(performance.now() - start) +
+      " ms",
+  );
 }
-fs.writeFileSync(
-  path.join(app, "package.json"),
-  JSON.stringify({ name, productName, version, main }),
-);
-require("esbuild").buildSync({
-  entryPoints: [main],
-  outfile: path.join(app, main),
-  platform: "node",
-  bundle: true,
-  external: ["electron"],
-  format: "cjs",
-  target: "node22",
-  legalComments: "external",
-});
-console.log(dest);

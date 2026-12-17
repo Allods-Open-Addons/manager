@@ -1,0 +1,48 @@
+import { invoke } from "@tauri-apps/api/core";
+export interface AddonData {
+  i: string;
+  installName: string;
+  name: string;
+  v: string;
+  desc: string;
+  author: string;
+  tags: string[];
+  downloads: number | null;
+  addedAt: string;
+  updatedAt: string;
+  color: string;
+  icon256x256?: string;
+  preview?: string;
+  showreel: string[];
+  readme: string;
+}
+export type Catalog =
+  | { serial: number; items: AddonData[]; error?: false }
+  | { error: true; items?: never; serial?: never };
+export interface LibraryData {
+  folder?: string;
+  items: { id: string; name: string; version: string }[];
+}
+type GameResult =
+  | (LibraryData & { error?: false; code?: never })
+  | { error: true; code?: string; folder?: never; items?: never };
+interface Manager {
+  catalog(): Promise<Catalog>;
+  gameState(): Promise<string>;
+  library(): Promise<GameResult>;
+  select(): Promise<GameResult | null>;
+}
+declare global {
+  interface Window {
+    manager: Manager;
+  }
+}
+window.manager ??= {
+  catalog: () => invoke<Catalog>("catalog"),
+  gameState: () => invoke<string>("game_state"),
+  library: () => invoke<GameResult>("library"),
+  select: () => invoke<GameResult | null>("select_folder"),
+};
+export function ready(success: boolean) {
+  if ("__TAURI_INTERNALS__" in window) void invoke("ready", { success });
+}

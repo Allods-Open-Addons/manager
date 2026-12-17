@@ -26,13 +26,12 @@ const policy = {
   ancestors: {},
   clobber: ["id", "name"],
 };
-const plugins = [raw, [sanitize, policy]];
-export default function Readme({ a }) {
+export default function Readme({ a }: { a: { readme: string } }) {
   return (
     <div className="read">
       <Markdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={plugins}
+        rehypePlugins={[raw, [sanitize, policy]]}
         components={{
           a: ({ children }) => <span>{children}</span>,
           img: () => null,

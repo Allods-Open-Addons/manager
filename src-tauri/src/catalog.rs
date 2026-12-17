@@ -5,7 +5,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Utc};
 use reqwest::{Client, redirect::Policy};
-use serde::Deserialize;
+
 use serde_json::{Value as V, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -13,57 +13,53 @@ use std::{
     time::Duration,
 };
 
-const API: &str = "https://api.github.com/repos/Allods-Open-Addons/registry/releases";
+const RELEASES: &str = "https://github.com/Allods-Open-Addons/registry/releases";
 const MB: usize = 1024 * 1024;
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    id: u64,
-    size: usize,
-}
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<Asset>,
-}
 struct Source {
     client: Client,
-    assets: HashMap<String, Asset>,
-}
-async fn download(client: &Client, path: &str, max: usize) -> Result<Vec<u8>> {
-    let mut res = client
-        .get(format!("{API}/{path}"))
-        .header(
-            "Accept",
-            if path == "latest" {
-                "application/vnd.github+json"
-            } else {
-                "application/octet-stream"
-            },
-        )
-        .send()
-        .await?
-        .error_for_status()?;
-    ensure!(res.status().is_success(), "Redirect refused");
-    let mut data = Vec::new();
-    while let Some(chunk) = res.chunk().await? {
-        ensure!(data.len() + chunk.len() <= max, "Size limit");
-        data.extend_from_slice(&chunk);
-    }
-    Ok(data)
+    serial: u64,
 }
 impl Source {
+    async fn request(&self, name: &str, max: usize) -> Result<Option<Vec<u8>>> {
+        let mut res = self
+            .client
+            .get(format!(
+                "{RELEASES}/download/catalog-{}/{name}",
+                self.serial
+            ))
+            .send()
+            .await?;
+        if res.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        ensure!(
+            res.status().is_success(),
+            "HTTP {} for {name}",
+            res.status()
+        );
+        let mut data = Vec::new();
+        while let Some(chunk) = res.chunk().await? {
+            ensure!(data.len() + chunk.len() <= max, "Size limit");
+            data.extend_from_slice(&chunk);
+        }
+        Ok(Some(data))
+    }
     async fn get(&self, name: &str, max: usize) -> Result<Vec<u8>> {
-        let a = self
-            .assets
-            .get(name)
-            .with_context(|| format!("Missing {name}"))?;
-        ensure!(a.size > 0 && a.size <= max, "Asset size");
-        let bytes = download(&self.client, &format!("assets/{}", a.id), a.size).await?;
-        ensure!(bytes.len() == a.size, "Truncated asset");
-        Ok(bytes)
+        self.request(name, max)
+            .await?
+            .with_context(|| format!("Missing {name}"))
+    }
+    async fn roots(&self, dir: &std::path::Path) -> Result<u64> {
+        fs::write(dir.join("1.root.json"), trust::ROOT)?;
+        for n in 2..=257 {
+            let name = format!("{n}.root.json");
+            let Some(raw) = self.request(&name, MB).await? else {
+                return Ok(n - 1);
+            };
+            ensure!(n <= 256, "Too many roots");
+            fs::write(dir.join(name), raw)?;
+        }
+        anyhow::bail!("Root limit")
     }
 }
 #[derive(Clone, Debug)]
@@ -174,7 +170,7 @@ pub async fn refresh() -> Result<(V, Inventory)> {
                 && matches!(
                     u.host_str(),
                     Some(
-                        "api.github.com"
+                        "github.com"
                             | "release-assets.githubusercontent.com"
                             | "objects.githubusercontent.com"
                     )
@@ -189,32 +185,32 @@ pub async fn refresh() -> Result<(V, Inventory)> {
             }
         }))
         .build()?;
-    let release: Release = serde_json::from_slice(&download(&client, "latest", 4 * MB).await?)?;
-    let serial = release
-        .tag_name
-        .strip_prefix("catalog-")
+    let response = client
+        .head(format!("{RELEASES}/latest"))
+        .send()
+        .await?
+        .error_for_status()?;
+    let serial = response
+        .url()
+        .as_str()
+        .strip_prefix(&format!("{RELEASES}/tag/catalog-"))
         .context("Wrong release")?
         .parse::<u64>()?;
-    ensure!(
-        !release.draft && !release.prerelease && serial > 0,
-        "Invalid release"
-    );
-    let mut assets = HashMap::new();
-    for a in release.assets {
-        ensure!(
-            assets.insert(a.name.clone(), a).is_none(),
-            "Duplicate asset"
-        )
-    }
-    let roots = assets.keys().filter(|n| n.ends_with(".root.json")).count() as u64;
-    ensure!((1..=256).contains(&roots), "Invalid root count");
-    let src = Source { client, assets };
+    ensure!(serial > 0, "Invalid release");
+    let src = Source { client, serial };
     let stage = tempfile::tempdir()?;
-    for name in (1..=roots)
-        .map(|n| format!("{n}.root.json"))
-        .chain(["timestamp.json", "snapshot.json", "targets.json"].map(String::from))
-    {
-        fs::write(stage.path().join(&name), src.get(&name, 16 * MB).await?)?;
+    let (roots, stamp, snap, targets) = tokio::try_join!(
+        src.roots(stage.path()),
+        src.get("timestamp.json", MB),
+        src.get("snapshot.json", 16 * MB),
+        src.get("targets.json", 16 * MB)
+    )?;
+    for (name, bytes) in [
+        ("timestamp.json", stamp),
+        ("snapshot.json", snap),
+        ("targets.json", targets),
+    ] {
+        fs::write(stage.path().join(name), bytes)?;
     }
     let repo = trust::verify(stage.path(), roots, serial, last.as_ref()).await?;
     let raw = src.get("index.json", 16 * MB).await?;
@@ -227,18 +223,7 @@ pub async fn refresh() -> Result<(V, Inventory)> {
         )
     }
     let index: V = serde_json::from_slice(&raw)?;
-    let rev = text(&index["revision"])?;
-    let now = Utc::now().timestamp();
-    let expires = date(&index["expires"])?;
-    ensure!(
-        index["schema"] == 1
-            && index["serial"] == serial
-            && matches!(rev.len(), 40 | 64)
-            && hex(rev)
-            && date(&index["created"])? <= now
-            && now < expires,
-        "Invalid or expired index"
-    );
+    let expires = validate_index(&index, serial, Utc::now().timestamp())?;
     let blocked = list(&index["revoked"])?
         .iter()
         .map(|v| digest(&v["digest"]).map(String::from))
@@ -278,4 +263,54 @@ pub async fn refresh() -> Result<(V, Inventory)> {
     };
     store::set("accepted", &serde_json::to_vec(&accepted)?)?;
     Ok((json!({"serial":serial,"items":items}), inventory))
+}
+
+fn validate_index(index: &V, serial: u64, now: i64) -> Result<i64> {
+    let rev = text(&index["revision"])?;
+    let expires = date(&index["expires"])?;
+    ensure!(
+        index["schema"] == 1
+            && index["serial"] == serial
+            && matches!(rev.len(), 40 | 64)
+            && hex(rev)
+            && date(&index["created"])? <= now
+            && now < expires,
+        "Invalid or expired index"
+    );
+
+    Ok(expires)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn expiration_and_revision() {
+        let index: V =
+            serde_json::from_slice(include_bytes!("../../tests/fixtures/index.json")).unwrap();
+        let created = date(&index["created"]).unwrap();
+        let expires = date(&index["expires"]).unwrap();
+        assert!(validate_index(&index, 6, created).is_ok());
+        assert!(validate_index(&index, 6, expires).is_err());
+        assert!(validate_index(&index, 6, created - 1).is_err());
+        assert!(validate_index(&index, 7, created).is_err());
+    }
+    #[test]
+    fn signed_history_and_revocations() -> Result<()> {
+        let old = format!("sha256:{}", hash(b"old"));
+        let current = format!("sha256:{}", hash(b"new"));
+        let entry = json!({"id":"example","enabled":true,"addedAt":"2026-01-01","release":{"asset":"Notes.zip","digest":current,"version":"2","updatedAt":"2026-10-01"},"manifest":{"schema":{"version":"1.0.0"},"name":"Notes","authors":[{"name":"Author"}],"tags":[{"ru":"chat"}],"description":{"short":{"ru":"Notes"}}}});
+        let resource = json!({"fileHashes":{},"docs":{"README.md":"Hello"},"history":[{"fileHashes":{},"digest":old,"version":"1","asset":"Notes.pak"}]});
+        let mut library = Inventory::default();
+        let c = card(&entry, &resource, &HashSet::new(), &mut library)?;
+        assert_eq!(c["readme"], "Hello");
+        assert_eq!(c["tags"][0], "chat");
+        assert_eq!(library.versions.len(), 2);
+        assert!(library.versions[1].pak);
+        let mut filtered = Inventory::default();
+        card(&entry, &resource, &HashSet::from([old]), &mut filtered)?;
+        assert_eq!(filtered.versions.len(), 1);
+        assert!(card(&entry, &resource, &HashSet::from([current]), &mut filtered).is_err());
+        Ok(())
+    }
 }

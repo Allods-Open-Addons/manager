@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   Button,
@@ -9,10 +10,10 @@ import {
 import { ArrowDownload20Regular, Search20Regular } from "@fluentui/react-icons";
 const key = "allods-open-addons.journal.1";
 const max = 500;
-function event(action, message, error = false) {
+function event(action: string, message: string, error = false) {
   return { at: new Date().toISOString(), action, message, error };
 }
-function load() {
+function load(): ReturnType<typeof event>[] {
   try {
     const stored = JSON.parse(localStorage.getItem(key) || "[]");
     if (Array.isArray(stored))
@@ -31,14 +32,17 @@ function load() {
 }
 export function useJournal() {
   const [rows, write] = useState(() => [
-    event("Запуск", "Allods Open Addons 0.1.0"),
+    event("Запуск", "Allods Open Addons 0.2.0"),
     ...load(),
   ]);
   const [volatile, setVolatile] = useState(false);
-  const record = useCallback((action, message, error = false) => {
-    const row = event(action, message, error);
-    write((prev) => [row, ...prev].slice(0, max));
-  }, []);
+  const record = useCallback(
+    (action: string, message: string, error = false) => {
+      const row = event(action, message, error);
+      write((prev) => [row, ...prev].slice(0, max));
+    },
+    [],
+  );
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(rows));
@@ -59,7 +63,7 @@ export function useJournal() {
   }, [record]);
   return { rows, record, volatile };
 }
-function download(rows) {
+function download(rows: ReturnType<typeof event>[]) {
   const lines = rows
     .slice()
     .reverse()
@@ -68,26 +72,15 @@ function download(rows) {
         .map((x) => x.replace(/[\r\n\t]+/g, " "))
         .join("\t"),
     );
-  const file = new Blob(
-    ["\uFEFFAllods Open Addons — логи приложения (UTC)\r\n", lines.join("\r\n")],
-    { type: "text/plain;charset=utf-8" },
-  );
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download =
-    "Allods-Open-Addons-" +
-    new Date().toISOString().replace(/[:.]/g, "-") +
-    ".txt";
-  document.body.append(link);
-  try {
-    link.click();
-  } finally {
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  return invoke("export_log", {
+    content: "\uFEFFAllods Open Addons (UTC)\r\n" + lines.join("\r\n"),
+  });
 }
-export function Journal({ journal: { rows, record, volatile } }) {
+export function Journal({
+  journal: { rows, record, volatile },
+}: {
+  journal: ReturnType<typeof useJournal>;
+}) {
   const [query, search] = useState(""),
     [mode, filter] = useState("all"),
     [failed, fail] = useState(false);
@@ -98,9 +91,9 @@ export function Journal({ journal: { rows, record, volatile } }) {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  function exportAll() {
+  async function exportAll() {
     try {
-      download(rows);
+      await download(rows);
       fail(false);
     } catch {
       fail(true);

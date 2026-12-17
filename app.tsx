@@ -1,5 +1,13 @@
-import { Journal, useJournal } from "./Journal.jsx";
-import Readme from "./Readme.jsx";
+import {
+  ready,
+  type AddonData,
+  type Catalog,
+  type LibraryData,
+} from "./bridge";
+import type { FiltersState } from "./model";
+import type { ButtonProps } from "@fluentui/react-components";
+import { Journal, useJournal } from "./Journal";
+import Readme from "./Readme";
 import React, { useState, useEffect, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -48,7 +56,7 @@ import {
   Shield24Regular,
   Folder20Regular,
 } from "@fluentui/react-icons";
-import { pages, stamp, defaults, filterItems, frames } from "./model.cjs";
+import { pages, stamp, defaults, filterItems, frames, fmt } from "./model";
 const brand = {
   10: "#1c0523",
   20: "#300d3a",
@@ -69,21 +77,28 @@ const brand = {
 };
 const webLightTheme = createLightTheme(brand),
   webDarkTheme = createDarkTheme(brand);
-const Context = React.createContext(null);
-const useApp = () => useContext(Context);
+type Modal = { a: AddonData } | null;
+type AppContext = {
+  f: FiltersState;
+  set: (patch: Partial<FiltersState>) => void;
+  go: (n: number) => void;
+  modal: Modal;
+  setModal: (m: Modal) => void;
+  tags: string[];
+  authors: string[];
+};
+const Context = React.createContext<AppContext | null>(null);
+const useApp = () => useContext(Context)!;
 const icons = [Box24Regular, Grid24Regular, Settings24Regular];
-const date = (s) => s.split("-").reverse().join(".");
-const { fmt } = require("./model.cjs");
-function Icon({ a, large = false }) {
-  const I =
-    {
-      person: Person24Regular,
-      bell: Alert24Regular,
-      chart: DataHistogram24Regular,
-      lab: Beaker24Regular,
-      crown: Star24Regular,
-      shield: Shield24Regular,
-    }[a.p] || Box24Regular;
+const date = (s: string) => s.split("-").reverse().join(".");
+function Icon({
+  a,
+  large = false,
+}: {
+  a: Partial<AddonData>;
+  large?: boolean;
+}) {
+  const I = Box24Regular;
   if (a.icon256x256 && !large)
     return <img alt="" className="art" src={a.icon256x256} />;
   return (
@@ -96,7 +111,7 @@ function Icon({ a, large = false }) {
     </span>
   );
 }
-function Mark({ a }) {
+function Mark({ a }: { a: AddonData }) {
   const label = stamp(a);
   return label ? (
     <Badge
@@ -108,14 +123,14 @@ function Mark({ a }) {
     </Badge>
   ) : null;
 }
-function Tool({ label, ...props }) {
+function Tool({ label, ...props }: ButtonProps & { label: string }) {
   return (
     <Tooltip content={label} relationship="label">
       <Button aria-label={label} appearance="subtle" {...props} />
     </Tooltip>
   );
 }
-function Tag({ t, detail = false }) {
+function Tag({ t, detail = false }: { t: string; detail?: boolean }) {
   const { f, set, go, setModal } = useApp();
   const active = f.selected.includes(t);
   function toggle() {
@@ -255,7 +270,7 @@ function Filters() {
     </>
   );
 }
-function Addon({ a, tile = false }) {
+function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
   const { setModal, set, f } = useApp();
 
   const detail = () => setModal({ a });
@@ -347,13 +362,14 @@ function Addon({ a, tile = false }) {
     </Card>
   );
 }
-function Gallery({ a }) {
+function Gallery({ a }: { a: AddonData }) {
   const [i, select] = useState(0),
     pics = frames(a);
-  const move = (d) => select((x) => (x + d + pics.length) % pics.length);
+  const move = (d: number) =>
+    select((x) => (x + d + pics.length) % pics.length);
   useEffect(() => {
     if (pics.length < 2) return;
-    const key = (e) => {
+    const key = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") move(1);
       if (e.key === "ArrowLeft") move(-1);
     };
@@ -391,7 +407,7 @@ function Gallery({ a }) {
     </>
   );
 }
-function Details({ a, close }) {
+function Details({ a, close }: { a: AddonData; close: () => void }) {
   return (
     <Dialog
       open
@@ -438,7 +454,21 @@ function Details({ a, close }) {
     </Dialog>
   );
 }
-function Library({ blocked, library, items, choose, search, query }) {
+function Library({
+  blocked,
+  library,
+  items,
+  choose,
+  search,
+  query,
+}: {
+  blocked: boolean;
+  library: LibraryData;
+  items: AddonData[];
+  choose: () => void;
+  search: (q: string) => void;
+  query: string;
+}) {
   const local = library.items.filter((a) =>
     a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -516,7 +546,15 @@ function Library({ blocked, library, items, choose, search, query }) {
     </>
   );
 }
-function Empty({ title, body, action }) {
+function Empty({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
   return (
     <section className="blankState">
       <Grid24Regular />
@@ -535,12 +573,12 @@ function App() {
   const [f, filter] = useState(defaults),
     [query, search] = useState(""),
     [limit, more] = useState(24),
-    [modal, setModal] = useState(null);
-  const [catalog, show] = useState(null),
+    [modal, setModal] = useState<Modal>(null);
+  const [catalog, show] = useState<Catalog | null>(null),
     [busy, pending] = useState(true),
-    [library, save] = useState({ items: [] }),
+    [library, save] = useState<LibraryData>({ items: [] }),
     [game, setGame] = useState("checking"),
-    [warnings, warn] = useState({});
+    [warnings, warn] = useState<Record<number, string>>({});
   const items = catalog?.items || [];
   const authors = [...new Set(items.map((a) => a.author))].sort();
   const counts = new Map();
@@ -550,11 +588,11 @@ function App() {
     (a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, "ru"),
   );
   const data = filterItems(items, f);
-  const set = (patch) => {
+  const set = (patch: Partial<FiltersState>) => {
     filter((x) => ({ ...x, ...patch }));
     more(24);
   };
-  function go(n) {
+  function go(n: number) {
     navigate(n);
     more(24);
     search("");
@@ -564,10 +602,11 @@ function App() {
     pending(true);
     const result = await window.manager
       .catalog()
-      .catch(() => ({ error: true }));
+      .catch(() => ({ error: true as const }));
     show(result);
     await loadGame(false, 0);
     pending(false);
+    ready(!result.error);
     record(
       "Каталог",
       result.error
@@ -582,9 +621,9 @@ function App() {
   async function loadGame(choose = false, origin = page) {
     const result = await (
       choose ? window.manager.select() : window.manager.library()
-    ).catch(() => ({ error: true }));
+    ).catch(() => ({ error: true as const, code: "" }));
     if (!result) return;
-    if (["RUNNING", "UNKNOWN"].includes(result.code)) {
+    if (["RUNNING", "UNKNOWN"].includes(result.code ?? "")) {
       setGame(result.code === "RUNNING" ? "running" : "unknown");
       return;
     }
@@ -597,18 +636,18 @@ function App() {
       : "";
     warn((old) => (msg ? { ...old, [origin]: msg } : {}));
     if (!result.error) save(result);
-    if (msg || result.folder)
+    if (result.error || result.folder)
       record(
         "Папка игры",
-        msg || "Найдено аддонов · " + result.items.length,
+        result.error ? msg : "Найдено аддонов · " + result.items.length,
         !!msg,
       );
   }
   useEffect(() => {
     loadCatalog();
     let alive = true,
-      timer,
-      last;
+      timer: ReturnType<typeof setTimeout> | undefined,
+      last: string | undefined;
     async function poll() {
       const state = await window.manager.gameState().catch(() => "unknown");
       if (!alive) return;
@@ -648,7 +687,7 @@ function App() {
     ? "Проверяем подписи…"
     : catalog?.error
       ? "Каталог недоступен"
-      : "Каталог №" + catalog.serial + " · Подписи проверены";
+      : "Каталог №" + catalog?.serial + " · Подписи проверены";
   return (
     <FluentProvider
       theme={dark ? webDarkTheme : webLightTheme}
@@ -684,7 +723,7 @@ function App() {
             })}
           </nav>
           <div className="foot">
-            <small>Версия 0.1.0</small>
+            <small>Версия 0.2.0</small>
             {themeButton}
           </div>
         </aside>
@@ -864,4 +903,4 @@ function App() {
     </FluentProvider>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")!).render(<App />);

@@ -1,14 +1,14 @@
 {
   "name": "allods-open-addons",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scripts": {
-    "build": "node build.cjs",
-    "test": "npm run build && node --test tests/*.test.cjs",
-    "start": "npm run build && electron .",
-    "catalog": "node desktop/check.cjs",
-    "pack": "npm run build && node pack.cjs",
-    "smoke": "npm run build && electron . --smoke"
+    "build": "tsc --noEmit && node build.cjs",
+    "test": "npm run build && node --test tests/ui.test.cjs && cargo test --locked --release --manifest-path src-tauri/Cargo.toml",
+    "start": "npm run build && cargo run --locked --release --manifest-path src-tauri/Cargo.toml",
+    "pack": "npm run build && cargo build --locked --release --manifest-path src-tauri/Cargo.toml && node pack.cjs",
+    "smoke": "npm run pack -- --smoke",
+    "catalog": "npm run smoke"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.75.3",
@@ -19,16 +19,15 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
-    "tuf-js": "6.0.3",
-    "yauzl": "^3.4.0"
+    "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
-    "electron": "45.8.1",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
     "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
     "prettier": "^3.10.2",
-    "yazl": "^3.3.1"
+    "typescript": "^5.9.3"
   },
-  "main": "desktop/main.cjs",
   "productName": "Allods Open Addons"
 }
