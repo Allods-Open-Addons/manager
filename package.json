@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test tests/*.test.cjs",
+    "test": "npm run build && node --test tests/*.test.cjs",
     "start": "npm run build && electron .",
     "catalog": "node desktop/check.cjs",
     "pack": "npm run build && node pack.cjs",

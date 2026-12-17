@@ -32,6 +32,7 @@ import {
   Search20Regular,
   Tag20Regular,
   ArrowDownload16Regular,
+  ArrowClockwise20Regular,
   Dismiss20Regular,
   ChevronLeft20Regular,
   ChevronRight20Regular,
@@ -692,9 +693,12 @@ function App() {
                   <small>
                     {data.length} из {items.length}
                   </small>
-                  <Button disabled={busy} onClick={loadCatalog}>
-                    Обновить каталог
-                  </Button>
+                  <Tool
+                    label="Обновить каталог"
+                    icon={<ArrowClockwise20Regular />}
+                    disabled={busy}
+                    onClick={loadCatalog}
+                  />
                   <TabList
                     selectedValue={tiles ? "tiles" : "list"}
                     onTabSelect={(_, d) => layout(d.value === "tiles")}
@@ -713,7 +717,11 @@ function App() {
                 </>
               )}
               {page === 0 && library.folder && (
-                <Button onClick={() => loadGame()}>Обновить список</Button>
+                <Tool
+                  label="Обновить список"
+                  icon={<ArrowClockwise20Regular />}
+                  onClick={() => loadGame()}
+                />
               )}
             </div>
           </header>

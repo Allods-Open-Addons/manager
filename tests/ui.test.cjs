@@ -103,6 +103,9 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     }
     assert.fail(selector + " " + errors.join());
   }
+  const refresh = await element('button[aria-label="Обновить каталог"]');
+  assert.ok(refresh.querySelector("svg"));
+  assert.equal(refresh.textContent, "");
   (await element(".tile .cover")).click();
   assert.equal((await element(".read h2")).textContent, "Описание");
   assert.equal(
