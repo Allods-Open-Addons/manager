@@ -1,50 +1,48 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
-async function version(file) {
-  const stat = await fs.lstat(file);
-  if (!stat.isFile()) return null;
-  if (stat.size > 1024 * 1024) return "";
-  const raw = await fs.readFile(file);
-  const text = raw.toString(
-    raw[0] === 255 && raw[1] === 254 ? "utf16le" : "utf8",
-  );
-  const match =
-    /<userAddonInfo\b[^>]*>[\s\S]*?<version>\s*([0-9A-Za-z.+-]{1,60})\s*<\/version>/.exec(
-      text,
-    );
-  return match?.[1] || "";
-}
-async function scan(folder) {
-  const parts = ["data", "Mods", "Addons"];
-  const selected = path.resolve(folder);
-  for (let depth = parts.length; depth > 0; depth--) {
-    const suffix = path.sep + parts.slice(0, depth).join(path.sep);
-    if (selected.toLowerCase().endsWith(suffix.toLowerCase())) {
-      folder = path.resolve(selected, ...Array(depth).fill(".."));
-      break;
-    }
-  }
-  const dir = path.join(folder, ...parts);
-  const entries = await fs.readdir(dir, { withFileTypes: true });
-  const items = [];
-  for (const file of entries) {
-    if (file.isFile() && /\.pak$/i.test(file.name)) {
-      items.push({ name: file.name.slice(0, -4), version: "", id: file.name });
-    } else if (file.isDirectory()) {
-      try {
-        const v = await version(
-          path.join(dir, file.name, "AddonDesc.(UIAddon).xdb"),
-        );
-        if (v !== null)
-          items.push({ name: file.name, version: v, id: file.name });
-      } catch (err) {
-        if (err.code !== "ENOENT") throw err;
+const { whenClosed } = require("./game.cjs");
+const { verifyInstalled } = require("./verify.cjs");
+async function scan(folder, trusted = [], probe) {
+  return whenClosed(async (check) => {
+    const parts = ["data", "Mods", "Addons"];
+    const selected = path.resolve(folder);
+    for (let depth = parts.length; depth > 0; depth--) {
+      const suffix = path.sep + parts.slice(0, depth).join(path.sep);
+      if (selected.toLowerCase().endsWith(suffix.toLowerCase())) {
+        folder = path.resolve(selected, ...Array(depth).fill(".."));
+        break;
       }
     }
-  }
-  return {
-    folder,
-    items: items.sort((a, b) => a.name.localeCompare(b.name, "ru")),
-  };
+    const dir = path.join(folder, ...parts);
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    const items = [];
+    for (const file of entries) {
+      await check();
+      const matches = [];
+      for (const entry of trusted) {
+        if (
+          (entry.pak ? !file.isFile() : !file.isDirectory()) ||
+          (entry.name + (entry.pak ? ".pak" : "")).toLowerCase() !==
+            file.name.toLowerCase()
+        )
+          continue;
+        try {
+          if (await verifyInstalled(path.join(dir, file.name), entry, check))
+            matches.push(entry);
+        } catch (e) {
+          if (["UNKNOWN", "RUNNING"].includes(e.code)) throw e;
+          // A damaged or unreadable package cannot prove its identity.
+        }
+      }
+      if (matches.length === 1) {
+        const { name, id, version } = matches[0];
+        items.push({ name, id, version });
+      }
+    }
+    return {
+      folder,
+      items: items.sort((a, b) => a.name.localeCompare(b.name, "ru")),
+    };
+  }, probe);
 }
 module.exports = { scan };

@@ -12,7 +12,12 @@ const data = path.join(
   "Allods Open Addons",
 );
 const pref = path.join(data, "game.json");
-let win, request;
+const { gameState } = require("./game.cjs");
+let win, request, catalog;
+async function library(folder) {
+  if (request) await request.catch(() => {});
+  return scan(folder, catalog?.expires > Date.now() ? catalog.trusted : []);
+}
 function handle(name, run) {
   ipcMain.handle(name, async (event) => {
     if (
@@ -45,12 +50,22 @@ else {
         (_wc, _permission, reply) => reply(false),
       );
       session.defaultSession.setPermissionCheckHandler(() => false);
+      handle("game:state", () => gameState());
       handle(
         "registry:refresh",
         () =>
-          (request ??= refresh(path.join(data, "registry")).finally(() => {
-            request = null;
-          })),
+          (request ??= refresh(path.join(data, "registry"))
+            .then(({ trusted, expires, ...result }) => {
+              catalog = { trusted, expires };
+              return result;
+            })
+            .catch((e) => {
+              catalog = null;
+              throw e;
+            })
+            .finally(() => {
+              request = null;
+            })),
       );
       handle("game:scan", async () => {
         let folder;
@@ -60,7 +75,7 @@ else {
           if (err.code === "ENOENT") return { folder: null, items: [] };
           throw err;
         }
-        return scan(folder);
+        return library(folder);
       });
       handle("game:choose", async () => {
         const { filePaths, canceled } = await dialog.showOpenDialog(win, {
@@ -68,7 +83,7 @@ else {
           properties: ["openDirectory"],
         });
         if (canceled) return null;
-        const result = await scan(filePaths[0]);
+        const result = await library(filePaths[0]);
         await fs.writeFile(pref, JSON.stringify({ folder: result.folder }));
         return result;
       });

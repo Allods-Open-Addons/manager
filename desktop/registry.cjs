@@ -242,11 +242,21 @@ async function refresh(dir, release) {
       check(digest === previous.digest, "Replaced catalog");
     const index = JSON.parse(raw);
     validate(index, serial);
-    const items = [];
+    const items = [],
+      trusted = [];
     for (const a of index.addons) {
       const resource = await target("resources-" + a.id + ".json", 45 * MB);
       check("sha256:" + hash(resource) === a.resources, "Resource mismatch");
-      items.push(card(a, JSON.parse(resource)));
+      const data = JSON.parse(resource);
+      items.push(card(a, data));
+      trusted.push({
+        id: a.id,
+        name: a.manifest.installName || a.manifest.name,
+        version: a.release.version,
+        pak: a.release.asset.endsWith(".pak"),
+        hash: a.release.digest,
+        files: data.fileHashes,
+      });
     }
     const next = {
       serial,
@@ -263,7 +273,13 @@ async function refresh(dir, release) {
     } finally {
       await fs.rm(tmp, { force: true });
     }
-    return { serial, items, created: index.created };
+    return {
+      serial,
+      items,
+      created: index.created,
+      trusted,
+      expires: Date.parse(index.expires),
+    };
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
   }

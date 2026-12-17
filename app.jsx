@@ -438,7 +438,7 @@ function Details({ a, close }) {
     </Dialog>
   );
 }
-function Library({ library, items, choose, search, query }) {
+function Library({ blocked, library, items, choose, search, query }) {
   const local = library.items.filter((a) =>
     a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -460,6 +460,7 @@ function Library({ library, items, choose, search, query }) {
           action={
             <Button
               appearance="primary"
+              disabled={blocked}
               onClick={choose}
               icon={<Folder20Regular />}
             >
@@ -469,8 +470,8 @@ function Library({ library, items, choose, search, query }) {
         />
       ) : !local.length ? (
         <Empty
-          title="Аддоны не найдены"
-          body={query ? "Измените запрос." : "В папке игры пока нет аддонов."}
+          title={query ? "Аддоны не найдены" : "Нет проверенных аддонов"}
+          body={query ? "Измените запрос." : null}
         />
       ) : (
         <div className="libraryTable">
@@ -483,12 +484,7 @@ function Library({ library, items, choose, search, query }) {
             <span />
           </div>
           {local.map((row) => {
-            const matches = items.filter(
-              (a) =>
-                (a.installName || a.name).toLowerCase() ===
-                row.name.toLowerCase(),
-            );
-            const a = matches.length === 1 ? matches[0] : null;
+            const a = items.find((item) => item.i === row.id);
             return (
               <div key={row.id} className="entry library">
                 <div className="identity">
@@ -543,6 +539,7 @@ function App() {
   const [catalog, show] = useState(null),
     [busy, pending] = useState(true),
     [library, save] = useState({ items: [] }),
+    [game, setGame] = useState("checking"),
     [warnings, warn] = useState({});
   const items = catalog?.items || [];
   const authors = [...new Set(items.map((a) => a.author))].sort();
@@ -569,6 +566,7 @@ function App() {
       .catalog()
       .catch(() => ({ error: true }));
     show(result);
+    await loadGame(false, 0);
     pending(false);
     record(
       "Каталог",
@@ -581,11 +579,15 @@ function App() {
       !!result.error,
     );
   }
-  async function loadGame(choose = false) {
+  async function loadGame(choose = false, origin = page) {
     const result = await (
       choose ? window.manager.select() : window.manager.library()
     ).catch(() => ({ error: true }));
     if (!result) return;
+    if (["RUNNING", "UNKNOWN"].includes(result.code)) {
+      setGame(result.code === "RUNNING" ? "running" : "unknown");
+      return;
+    }
     const msg = result.error
       ? result.code === "ENOENT"
         ? "Папка аддонов не найдена. Выберите папку игры."
@@ -593,7 +595,7 @@ function App() {
           ? "Нет доступа к папке. Проверьте разрешения."
           : "Не удалось открыть папку игры. Выберите другую."
       : "";
-    warn((old) => (msg ? { ...old, [page]: msg } : {}));
+    warn((old) => (msg ? { ...old, [origin]: msg } : {}));
     if (!result.error) save(result);
     if (msg || result.folder)
       record(
@@ -604,9 +606,34 @@ function App() {
   }
   useEffect(() => {
     loadCatalog();
-    loadGame();
+    let alive = true,
+      timer,
+      last;
+    async function poll() {
+      const state = await window.manager.gameState().catch(() => "unknown");
+      if (!alive) return;
+      setGame(state);
+      if (last && last !== "closed" && state === "closed")
+        await loadGame(false, 0);
+      last = state;
+      if (alive) timer = setTimeout(poll, 3000);
+    }
+    poll();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   }, []);
   const choose = () => loadGame(true);
+  const blocked = game !== "closed";
+  const gameMessage =
+    game === "running"
+      ? "Закройте игру, чтобы обновить список аддонов."
+      : game === "checking"
+        ? "Проверяем, запущена ли игра…"
+        : game === "unknown"
+          ? "Не удалось проверить, запущена ли игра."
+          : "";
   const themeButton = (
     <Tool
       label={dark ? "Светлая тема" : "Тёмная тема"}
@@ -683,7 +710,10 @@ function App() {
                 {page === 1
                   ? info
                   : page === 0
-                    ? warnings[0] || library.folder || "Папка игры не выбрана"
+                    ? gameMessage ||
+                      warnings[0] ||
+                      library.folder ||
+                      "Папка игры не выбрана"
                     : "Параметры приложения"}
               </small>
             </div>
@@ -719,6 +749,7 @@ function App() {
               {page === 0 && library.folder && (
                 <Tool
                   label="Обновить список"
+                  disabled={blocked}
                   icon={<ArrowClockwise20Regular />}
                   onClick={() => loadGame()}
                 />
@@ -771,9 +802,31 @@ function App() {
               )}
             </>
           )}
-          {page === 0 && (
-            <Library {...{ library, items, choose, query, search }} />
-          )}
+          {page === 0 &&
+            (blocked || busy || catalog?.error ? (
+              <Empty
+                title={
+                  blocked
+                    ? game === "running"
+                      ? "Игра запущена"
+                      : "Проверка состояния игры"
+                    : busy
+                      ? "Проверяем каталог…"
+                      : "Каталог недоступен"
+                }
+                body={
+                  blocked
+                    ? "Список обновится автоматически, когда игра будет закрыта."
+                    : catalog?.error
+                      ? "Обновите каталог, чтобы проверить аддоны."
+                      : null
+                }
+              />
+            ) : (
+              <Library
+                {...{ library, items, choose, query, search, blocked }}
+              />
+            ))}
           {page === 2 && (
             <section className="settings stack">
               <Card className="folderPanel">
@@ -787,11 +840,14 @@ function App() {
                     role="status"
                     className={warnings[2] ? "folderError" : ""}
                   >
-                    {warnings[2] ||
+                    {gameMessage ||
+                      warnings[2] ||
                       "Выберите папку, в которой установлены Аллоды Онлайн."}
                   </small>
                 </div>
-                <Button onClick={choose}>Выбрать папку</Button>
+                <Button disabled={blocked} onClick={choose}>
+                  Выбрать папку
+                </Button>
               </Card>
               <Card className="logPanel">
                 <h2>

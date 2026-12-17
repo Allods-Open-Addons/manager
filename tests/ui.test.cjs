@@ -7,32 +7,86 @@ const { JSDOM } = require("jsdom");
 const { scan } = require("../desktop/library.cjs");
 const { filterItems, defaults, fmt } = require("../model.cjs");
 const { setTimeout: delay } = require("node:timers/promises");
-test("scan folders and PAK without altering the game", async (t) => {
+const { whenClosed, gameState } = require("../desktop/game.cjs");
+const closed = async () => "closed";
+test("block scans and other operations while playing or if status is unknown", async () => {
+  for (const state of ["running", "unknown"]) {
+    const probe = async () => state;
+    let called = false;
+    await assert.rejects(
+      whenClosed(() => {
+        called = true;
+      }, probe),
+    );
+    assert.equal(called, false);
+    await assert.rejects(scan("missing", [], probe), {
+      code: state.toUpperCase(),
+    });
+  }
+  let calls = 0;
+  await assert.rejects(
+    whenClosed(
+      async () => 1,
+      async () => (calls++ ? "running" : "closed"),
+    ),
+    { code: "RUNNING" },
+  );
+  assert.equal(
+    await gameState(async () => ({ stdout: '"AOGame.exe","12","Console"' })),
+    "running",
+  );
+  assert.equal(
+    await gameState(async () => ({ stdout: '"launcher.exe","12","Console"' })),
+    "closed",
+  );
+  assert.equal(await gameState(async () => ({ stdout: "" })), "unknown");
+});
+test("verify signed files and PAK, reject copied manifests and unrelated addons", async (t) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "aoa game "));
   t.after(() => fs.rm(temp, { recursive: true, force: true }));
-  await assert.rejects(scan(temp));
   const dir = path.join(temp, "data", "Mods", "Addons");
-  await fs.mkdir(path.join(dir, "Тест"), { recursive: true });
-  await fs.mkdir(path.join(dir, "Unrelated"));
-  const desc = path.join(dir, "Тест", "AddonDesc.(UIAddon).xdb");
-  const content = Buffer.from(
-    "\ufeff<UIAddon><userAddonInfo><version>1.2.3</version></userAddonInfo></UIAddon>",
-    "utf16le",
-  );
-  await fs.writeFile(desc, content);
-  await fs.writeFile(path.join(dir, "Map.PAK"), "");
-  const { items } = await scan(temp);
-  assert.equal(items.length, 2);
-  for (const picked of [
+  const folder = path.join(dir, "Demo");
+  await fs.mkdir(folder, { recursive: true });
+  const digest = (b) =>
+    "sha256:" +
+    require("node:crypto").createHash("sha256").update(b).digest("hex");
+  const files = {};
+  const zip = new (require("yazl").ZipFile)();
+  for (const [key, value] of Object.entries({
+    "addon-manifest.yaml": "name: Demo",
+    "AddonDesc.(UIAddon).xdb": "xml",
+    "main.lua": "-- script",
+  })) {
+    files[key] = digest(value);
+    await fs.writeFile(path.join(folder, key), value);
+    zip.addBuffer(Buffer.from(value), "Mods/Addons/Demo/" + key);
+  }
+  zip.end();
+  const data = await require("node:stream/consumers").buffer(zip.outputStream);
+  const archive = path.join(dir, "Demo.pak");
+  await fs.writeFile(archive, data);
+  const base = { name: "Demo", id: "one", version: "1", files };
+  const trusted = [base, { ...base, id: "two", pak: true, hash: digest(data) }];
+  const list = async () =>
+    (await scan(temp, trusted, closed)).items.map((x) => x.id).sort();
+  assert.deepEqual(await list(), ["one", "two"]);
+  for (const chosen of [
     dir,
     path.dirname(dir),
     path.dirname(path.dirname(dir)),
-  ]) {
-    assert.deepEqual(await scan(picked), { folder: temp, items });
-  }
-  assert.equal(items.find((x) => x.name === "Тест").version, "1.2.3");
-  assert.ok(items.find((x) => x.name === "Map"));
-  assert.deepEqual(await fs.readFile(desc), content);
+  ])
+    assert.equal((await scan(chosen, trusted, closed)).folder, temp);
+  assert.deepEqual((await scan(temp, [], closed)).items, []);
+  await fs.appendFile(archive, "!");
+  assert.deepEqual(await list(), ["one"]);
+  await fs.writeFile(path.join(folder, "extra.lua"), "");
+  assert.deepEqual(await list(), []);
+  await fs.unlink(path.join(folder, "extra.lua"));
+  await fs.writeFile(path.join(folder, "main.lua"), "changed");
+  assert.deepEqual(await list(), []);
+  await fs.writeFile(path.join(folder, "main.lua"), "-- script");
+  await fs.unlink(path.join(folder, "addon-manifest.yaml"));
+  assert.deepEqual(await list(), []);
 });
 const addon = {
   name: "Example",
@@ -88,6 +142,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   const errors = [];
   w.addEventListener("error", (e) => errors.push(e.message));
   w.manager = {
+    gameState: async () => "closed",
     catalog: async () => ({ serial: 10, items: [addon] }),
     library: async () => ({
       folder: "game",
