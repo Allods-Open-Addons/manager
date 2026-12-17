@@ -979,12 +979,14 @@ div.hero {
 }
 
 .blankState {
-  display: grid;
-  grid-template-rows: 52px 38px 48px 40px;
-  justify-items: center;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 56px 20px;
+  justify-content: center;
+  text-align: center;
+  height: 292px;
+  gap: 8px;
+  padding: 20px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -996,11 +998,16 @@ div.hero {
 }
 .blankState h2 {
   font-size: 20px;
-  margin: 0;
+  line-height: 26px;
+  margin: 4px 0 0;
 }
 .blankState p {
   color: var(--mut);
-  align-self: start;
+  margin: 0;
+}
+.blankState > div {
+  display: flex;
+  margin-top: 12px;
 }
 header > div:first-child {
   min-width: 0;

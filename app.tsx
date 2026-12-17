@@ -558,8 +558,8 @@ function Empty({
     <section className="blankState">
       <Grid24Regular />
       <h2>{title}</h2>
-      <p>{body}</p>
-      <div>{action}</div>
+      {body && <p>{body}</p>}
+      {action && <div>{action}</div>}
     </section>
   );
 }

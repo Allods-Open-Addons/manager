@@ -122,5 +122,10 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   buttons[1].click();
   await element(".tile");
   assert.equal(w.document.querySelector(".folderError, .fui-MessageBar"), null);
+  w.manager.catalog = async () => ({ serial: 11, items: [] });
+  (await element('button[aria-label="Обновить каталог"]')).click();
+  const blank = await element(".blankState");
+  assert.equal(blank.textContent, "В каталоге пока нет аддонов");
+  assert.equal(blank.children.length, 2);
   assert.deepEqual(errors, []);
 });
