@@ -1,13 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import React, { useState, useEffect, useCallback } from "react";
-import {
-  Button,
-  Input,
-  Select,
-  MessageBar,
-  MessageBarBody,
-} from "@fluentui/react-components";
-import { ArrowDownload20Regular, Search20Regular } from "@fluentui/react-icons";
+import { Button } from "@fluentui/react-components";
+import { ArrowDownload20Regular } from "@fluentui/react-icons";
 const key = "allods-open-addons.journal.1";
 const max = 500;
 function event(action: string, message: string, error = false) {
@@ -76,89 +70,45 @@ function download(rows: ReturnType<typeof event>[]) {
     content: "\uFEFFAllods Open Addons (UTC)\r\n" + lines.join("\r\n"),
   });
 }
-export function Journal({
+export function ExportLogs({
   journal: { rows, record, volatile },
 }: {
   journal: ReturnType<typeof useJournal>;
 }) {
-  const [query, search] = useState(""),
-    [mode, filter] = useState("all"),
-    [failed, fail] = useState(false);
-  const shown = rows.filter(
-    (r) =>
-      (mode === "all" || r.error) &&
-      (r.action + " " + r.message)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+  const [failed, fail] = useState(false);
+  const [saving, setSaving] = useState(false);
   async function exportAll() {
+    setSaving(true);
     try {
       await download(rows);
       fail(false);
     } catch {
       fail(true);
       record("Выгрузка", "Не удалось создать файл логов", true);
+    } finally {
+      setSaving(false);
     }
   }
   return (
-    <div className="stack">
-      <div className="line">
-        <Input
-          className="grow"
-          aria-label="Поиск по логам"
-          placeholder="Поиск по логам"
-          contentBefore={<Search20Regular />}
-          value={query}
-          onChange={(_, d) => search(d.value)}
-        />
-        <Select
-          aria-label="Тип события"
-          value={mode}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="all">Все события</option>
-          <option value="error">Только ошибки</option>
-        </Select>
-        <Button
-          appearance="primary"
-          icon={<ArrowDownload20Regular />}
-          onClick={exportAll}
-        >
-          Скачать логи
-        </Button>
-      </div>
-      <small>
-        Последние 500 событий. Файл TXT не содержит путей к папкам и содержимого
-        настроек.
-      </small>
-      {volatile && (
-        <MessageBar intent="warning">
-          <MessageBarBody>
-            История доступна до перезагрузки страницы. Скачайте её, чтобы
-            сохранить.
-          </MessageBarBody>
-        </MessageBar>
+    <div className="exportLogs">
+      <Button
+        icon={<ArrowDownload20Regular />}
+        disabled={saving}
+        onClick={exportAll}
+      >
+        Выгрузить логи приложения
+      </Button>
+      {failed ? (
+        <small className="folderError" role="alert">
+          Не удалось сохранить файл.
+        </small>
+      ) : (
+        volatile && (
+          <small role="status">
+            Логи доступны только до закрытия приложения.
+          </small>
+        )
       )}
-      {failed && (
-        <MessageBar intent="error">
-          <MessageBarBody>Не удалось создать файл логов.</MessageBarBody>
-        </MessageBar>
-      )}
-      <div className="journal">
-        {shown.map((r, i) => (
-          <div className="journalRow" key={i}>
-            <time dateTime={r.at}>
-              {new Date(r.at).toLocaleString("ru-RU")}
-            </time>
-            <b>
-              {r.error ? "Ошибка · " : ""}
-              {r.action}
-            </b>
-            <span title={r.message}>{r.message}</span>
-          </div>
-        ))}
-        {!shown.length && <div className="empty">Нет подходящих событий</div>}
-      </div>
     </div>
   );
 }

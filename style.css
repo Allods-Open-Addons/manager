@@ -978,43 +978,6 @@ div.hero {
   }
 }
 
-.journal {
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-.journalRow {
-  display: grid;
-  grid-template-columns: 155px 190px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 10px 16px;
-}
-.journalRow + .journalRow {
-  border-top: 1px solid var(--line);
-}
-.journalRow time {
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  color: var(--mut);
-}
-.journalRow span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@container (max-width:680px) {
-  .journalRow {
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-  .journalRow span {
-    grid-column: 1/-1;
-  }
-}
-
 .blankState {
   display: grid;
   grid-template-rows: 52px 38px 48px 40px;
@@ -1083,17 +1046,11 @@ header > div:first-child {
 .app small.folderError {
   color: var(--colorPaletteRedForeground1);
 }
-.logPanel .journal {
-  max-height: 336px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-.logPanel .line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 152px 154px;
-}
-.logPanel .line > * {
-  min-width: 0;
+.exportLogs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 32px;
 }
 .statusLine {
   display: block;

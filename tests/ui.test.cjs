@@ -95,7 +95,25 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   );
   w.manager.select = async () => ({ error: true, code: "ENOENT" });
   buttons[2].click();
-  assert.equal((await element(".logPanel h2")).textContent, "Логи приложения");
+  const exportButton = await element(".exportLogs button");
+  assert.equal(exportButton.textContent, "Выгрузить логи приложения");
+  assert.equal(
+    w.document.querySelector(
+      ".settings input,.settings select,.journal,.logPanel",
+    ),
+    null,
+  );
+  let saved;
+  w.__TAURI_INTERNALS__ = {
+    invoke: async (command, args) => {
+      saved = { command, args };
+    },
+  };
+  exportButton.click();
+  await delay(30);
+  assert.equal(saved.command, "export_log");
+  assert.match(saved.args.content, /Запуск/);
+  assert.match(saved.args.content, /Каталог/);
   (await element(".folderPanel button")).click();
   await element(".folderPanel .folderError");
   buttons[0].click();

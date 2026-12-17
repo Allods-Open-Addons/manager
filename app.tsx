@@ -6,7 +6,7 @@ import {
 } from "./bridge";
 import type { FiltersState } from "./model";
 import type { ButtonProps } from "@fluentui/react-components";
-import { Journal, useJournal } from "./Journal";
+import { ExportLogs, useJournal } from "./Journal";
 import Readme from "./Readme";
 import React, { useState, useEffect, useContext } from "react";
 import { createRoot } from "react-dom/client";
@@ -33,7 +33,6 @@ import {
   TabList,
 } from "@fluentui/react-components";
 import {
-  History24Regular,
   Box24Regular,
   Grid24Regular,
   Settings24Regular,
@@ -888,13 +887,7 @@ function App() {
                   Выбрать папку
                 </Button>
               </Card>
-              <Card className="logPanel">
-                <h2>
-                  <History24Regular />
-                  Логи приложения
-                </h2>
-                <Journal journal={journal} />
-              </Card>
+              <ExportLogs journal={journal} />
             </section>
           )}
         </main>
