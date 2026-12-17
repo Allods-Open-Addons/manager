@@ -127,6 +127,28 @@ function validate(index, serial) {
     );
   }
 }
+function approvedVersions(a, data, blocked) {
+  const current = { ...a.release, fileHashes: data.fileHashes };
+  return [current, ...(data.history ?? [])]
+    .filter((r) => !blocked.has(r.digest))
+    .map((r) => {
+      check(
+        /^sha256:[a-f0-9]{64}$/.test(r.digest) &&
+          typeof r.version === "string" &&
+          typeof r.asset === "string" &&
+          r.fileHashes &&
+          typeof r.fileHashes === "object",
+        "Invalid package history",
+      );
+      return {
+        id: a.id,
+        name: a.manifest.installName || a.manifest.name,
+        version: r.version,
+        pak: r.asset.endsWith(".pak"),
+        files: r.fileHashes,
+      };
+    });
+}
 function card(a, resource) {
   const m = a.manifest;
   const img = m.assets?.images || {};
@@ -242,6 +264,7 @@ async function refresh(dir, release) {
       check(digest === previous.digest, "Replaced catalog");
     const index = JSON.parse(raw);
     validate(index, serial);
+    const blocked = new Set(index.revoked.map((r) => r.digest));
     const items = [],
       trusted = [];
     for (const a of index.addons) {
@@ -249,14 +272,7 @@ async function refresh(dir, release) {
       check("sha256:" + hash(resource) === a.resources, "Resource mismatch");
       const data = JSON.parse(resource);
       items.push(card(a, data));
-      trusted.push({
-        id: a.id,
-        name: a.manifest.installName || a.manifest.name,
-        version: a.release.version,
-        pak: a.release.asset.endsWith(".pak"),
-        hash: a.release.digest,
-        files: data.fileHashes,
-      });
+      trusted.push(...approvedVersions(a, data, blocked));
     }
     const next = {
       serial,
@@ -284,4 +300,4 @@ async function refresh(dir, release) {
     await fs.rm(stage, { recursive: true, force: true });
   }
 }
-module.exports = { refresh, latest, validate, card };
+module.exports = { approvedVersions, refresh, latest, validate, card };

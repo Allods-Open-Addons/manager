@@ -1,7 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { whenClosed } = require("./game.cjs");
-const { verifyInstalled } = require("./verify.cjs");
+const { identify } = require("./verify.cjs");
 async function scan(folder, trusted = [], probe) {
   return whenClosed(async (check) => {
     const parts = ["data", "Mods", "Addons"];
@@ -18,24 +18,22 @@ async function scan(folder, trusted = [], probe) {
     const items = [];
     for (const file of entries) {
       await check();
-      const matches = [];
-      for (const entry of trusted) {
-        if (
-          (entry.pak ? !file.isFile() : !file.isDirectory()) ||
-          (entry.name + (entry.pak ? ".pak" : "")).toLowerCase() !==
-            file.name.toLowerCase()
-        )
-          continue;
-        try {
-          if (await verifyInstalled(path.join(dir, file.name), entry, check))
-            matches.push(entry);
-        } catch (e) {
-          if (["UNKNOWN", "RUNNING"].includes(e.code)) throw e;
-          // A damaged or unreadable package cannot prove its identity.
-        }
+      const candidates = trusted.filter(
+        (entry) =>
+          (entry.pak ? file.isFile() : file.isDirectory()) &&
+          (entry.name + (entry.pak ? ".pak" : "")).toLowerCase() ===
+            file.name.toLowerCase(),
+      );
+      if (!candidates.length) continue;
+      let match;
+      try {
+        match = await identify(path.join(dir, file.name), candidates, check);
+      } catch (e) {
+        if (["RUNNING", "UNKNOWN"].includes(e.code)) throw e;
+        continue;
       }
-      if (matches.length === 1) {
-        const { name, id, version } = matches[0];
+      if (match) {
+        const { name, id, version } = match;
         items.push({ name, id, version });
       }
     }

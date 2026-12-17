@@ -77,7 +77,69 @@ test("verify signed files and PAK, reject copied manifests and unrelated addons"
   ])
     assert.equal((await scan(chosen, trusted, closed)).folder, temp);
   assert.deepEqual((await scan(temp, [], closed)).items, []);
-  await fs.appendFile(archive, "!");
+  async function replaceArchive(changes = {}, skip = "") {
+    const out = new (require("yazl").ZipFile)();
+    for (const key of new Set([
+      ...Object.keys(files),
+      ...Object.keys(changes),
+    ])) {
+      if (key === skip) continue;
+      out.addBuffer(
+        changes[key] !== undefined
+          ? Buffer.from(changes[key])
+          : await fs.readFile(path.join(folder, key)),
+        "Mods/Addons/Demo/" + key,
+        { compress: false },
+      );
+    }
+    out.end();
+    await fs.writeFile(
+      archive,
+      await require("node:stream/consumers").buffer(out.outputStream),
+    );
+  }
+  await replaceArchive();
+  assert.notEqual(digest(await fs.readFile(archive)), digest(data));
+  assert.deepEqual(await list(), ["one", "two"]);
+  const { approvedVersions } = require("../desktop/registry.cjs");
+  const old = {
+    asset: "Demo.pak",
+    version: "1",
+    digest: digest(data),
+    fileHashes: files,
+  };
+  const current = {
+    id: "demo",
+    manifest: { name: "Demo" },
+    release: { version: "2", asset: "Demo.zip", digest: digest("new") },
+  };
+  const resource = {
+    fileHashes: { ...files, "main.lua": digest("new") },
+    history: [old],
+  };
+  const versions = approvedVersions(current, resource, new Set());
+  assert.deepEqual((await scan(temp, versions, closed)).items, [
+    { name: "Demo", id: "demo", version: "1" },
+  ]);
+  assert.deepEqual(
+    (
+      await scan(
+        temp,
+        approvedVersions(current, resource, new Set([old.digest])),
+        closed,
+      )
+    ).items,
+    [],
+  );
+  for (const changes of [
+    { "main.lua": "changed" },
+    { "extra.lua": "added" },
+    { "addon-manifest.yaml": "different" },
+  ]) {
+    await replaceArchive(changes);
+    assert.deepEqual(await list(), ["one"]);
+  }
+  await replaceArchive({}, "addon-manifest.yaml");
   assert.deepEqual(await list(), ["one"]);
   await fs.writeFile(path.join(folder, "extra.lua"), "");
   assert.deepEqual(await list(), []);
