@@ -23,6 +23,13 @@ test("scan folders and PAK without altering the game", async (t) => {
   await fs.writeFile(path.join(dir, "Map.PAK"), "");
   const { items } = await scan(temp);
   assert.equal(items.length, 2);
+  for (const picked of [
+    dir,
+    path.dirname(dir),
+    path.dirname(path.dirname(dir)),
+  ]) {
+    assert.deepEqual(await scan(picked), { folder: temp, items });
+  }
   assert.equal(items.find((x) => x.name === "Тест").version, "1.2.3");
   assert.ok(items.find((x) => x.name === "Map"));
   assert.deepEqual(await fs.readFile(desc), content);

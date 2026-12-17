@@ -15,7 +15,16 @@ async function version(file) {
   return match?.[1] || "";
 }
 async function scan(folder) {
-  const dir = path.join(folder, "data", "Mods", "Addons");
+  const parts = ["data", "Mods", "Addons"];
+  const selected = path.resolve(folder);
+  for (let depth = parts.length; depth > 0; depth--) {
+    const suffix = path.sep + parts.slice(0, depth).join(path.sep);
+    if (selected.toLowerCase().endsWith(suffix.toLowerCase())) {
+      folder = path.resolve(selected, ...Array(depth).fill(".."));
+      break;
+    }
+  }
+  const dir = path.join(folder, ...parts);
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const items = [];
   for (const file of entries) {

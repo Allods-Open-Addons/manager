@@ -25,7 +25,7 @@ function handle(name, run) {
       return await run();
     } catch (e) {
       console.error(name, e.message);
-      return { error: true };
+      return { error: true, code: e.code };
     }
   });
 }
