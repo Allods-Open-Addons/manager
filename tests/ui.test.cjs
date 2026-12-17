@@ -77,6 +77,8 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   const refresh = await element('button[aria-label="Обновить каталог"]');
   assert.ok(refresh.querySelector("svg"));
   assert.equal(refresh.textContent, "");
+  await element('main[data-catalog="catalog-10"]');
+  assert.equal((await element("header .statusLine")).textContent, "");
   (await element(".tile .cover")).click();
   assert.equal((await element(".read h2")).textContent, "Описание");
   assert.equal(
@@ -113,7 +115,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   await delay(30);
   assert.equal(saved.command, "export_log");
   assert.match(saved.args.content, /Запуск/);
-  assert.match(saved.args.content, /Каталог/);
+  assert.match(saved.args.content, /Проверен каталог №10 · Подписи проверены/);
   (await element(".folderPanel button")).click();
   await element(".folderPanel .folderError");
   buttons[0].click();

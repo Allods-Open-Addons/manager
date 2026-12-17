@@ -612,7 +612,7 @@ function App() {
         ? "Не удалось получить и проверить каталог"
         : "Проверен каталог №" +
             result.serial +
-            " · Аддонов " +
+            " · Подписи проверены · Аддонов " +
             result.items.length,
       !!result.error,
     );
@@ -683,10 +683,10 @@ function App() {
     />
   );
   const info = busy
-    ? "Проверяем подписи…"
+    ? "Загружаем каталог…"
     : catalog?.error
       ? "Каталог недоступен"
-      : "Каталог №" + catalog?.serial + " · Подписи проверены";
+      : null;
   return (
     <FluentProvider
       theme={dark ? webDarkTheme : webLightTheme}
