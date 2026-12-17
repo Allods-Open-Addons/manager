@@ -9,3 +9,7 @@ work/
 Thumbs.db
 /app.js
 /app.js.LEGAL.txt
+
+/web/
+/src-tauri/target/
+/src-tauri/gen/

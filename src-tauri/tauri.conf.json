@@ -1,0 +1,25 @@
+{
+  "productName": "Allods Open Addons",
+  "identifier": "org.allodsopenaddons.manager",
+  "version": "0.2.0",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Allods Open Addons",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 660
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": false
+  }
+}
