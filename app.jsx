@@ -19,8 +19,6 @@ import {
   Popover,
   PopoverTrigger,
   PopoverSurface,
-  MessageBar,
-  MessageBarBody,
   Tooltip,
   Card,
   Tab,
@@ -72,12 +70,7 @@ const webLightTheme = createLightTheme(brand),
   webDarkTheme = createDarkTheme(brand);
 const Context = React.createContext(null);
 const useApp = () => useContext(Context);
-const icons = [
-  Box24Regular,
-  Grid24Regular,
-  History24Regular,
-  Settings24Regular,
-];
+const icons = [Box24Regular, Grid24Regular, Settings24Regular];
 const date = (s) => s.split("-").reverse().join(".");
 const { fmt } = require("./model.cjs");
 function Icon({ a, large = false }) {
@@ -549,7 +542,7 @@ function App() {
   const [catalog, show] = useState(null),
     [busy, pending] = useState(true),
     [library, save] = useState({ items: [] }),
-    [warning, warn] = useState("");
+    [warnings, warn] = useState({});
   const items = catalog?.items || [];
   const authors = [...new Set(items.map((a) => a.author))].sort();
   const counts = new Map();
@@ -593,9 +586,13 @@ function App() {
     ).catch(() => ({ error: true }));
     if (!result) return;
     const msg = result.error
-      ? "Не удалось прочитать data/Mods/Addons. Проверьте папку игры."
+      ? result.code === "ENOENT"
+        ? "Папка аддонов не найдена. Выберите папку игры."
+        : result.code === "EACCES" || result.code === "EPERM"
+          ? "Нет доступа к папке. Проверьте разрешения."
+          : "Не удалось открыть папку игры. Выберите другую."
       : "";
-    warn(msg);
+    warn((old) => (msg ? { ...old, [page]: msg } : {}));
     if (!result.error) save(result);
     if (msg || result.folder)
       record(
@@ -675,14 +672,18 @@ function App() {
           <header>
             <div>
               <h1>{pages[page]}</h1>
-              <small className="statusLine" role="status">
+              <small
+                className={
+                  "statusLine" +
+                  (page === 0 && warnings[0] ? " folderError" : "")
+                }
+                role="status"
+              >
                 {page === 1
                   ? info
                   : page === 0
-                    ? library.folder || "Папка игры не выбрана"
-                    : page === 2
-                      ? "События приложения"
-                      : "Параметры клиента"}
+                    ? warnings[0] || library.folder || "Папка игры не выбрана"
+                    : "Параметры приложения"}
               </small>
             </div>
             <div className="line">
@@ -716,11 +717,7 @@ function App() {
               )}
             </div>
           </header>
-          {warning && (page === 0 || page === 3) && (
-            <MessageBar intent="error">
-              <MessageBarBody>{warning}</MessageBarBody>
-            </MessageBar>
-          )}
+
           {page === 1 && (
             <>
               <Filters />
@@ -769,17 +766,33 @@ function App() {
           {page === 0 && (
             <Library {...{ library, items, choose, query, search }} />
           )}
-          {page === 2 && <Journal journal={journal} />}
-          {page === 3 && (
-            <Card className="settings">
-              <strong>Папка игры</strong>
-              <p>{library.folder || "Папка игры не выбрана"}</p>
-              <div>
-                <Button onClick={choose} icon={<Folder20Regular />}>
-                  Выбрать папку
-                </Button>
-              </div>
-            </Card>
+          {page === 2 && (
+            <section className="settings stack">
+              <Card className="folderPanel">
+                <Folder20Regular />
+                <div className="folderText">
+                  <h2>Папка игры</h2>
+                  <p title={library.folder}>
+                    {library.folder || "Папка не выбрана"}
+                  </p>
+                  <small
+                    role="status"
+                    className={warnings[2] ? "folderError" : ""}
+                  >
+                    {warnings[2] ||
+                      "Выберите папку, в которой установлены Аллоды Онлайн."}
+                  </small>
+                </div>
+                <Button onClick={choose}>Выбрать папку</Button>
+              </Card>
+              <Card className="logPanel">
+                <h2>
+                  <History24Regular />
+                  Логи приложения
+                </h2>
+                <Journal journal={journal} />
+              </Card>
+            </section>
           )}
         </main>
         {modal?.a && <Details a={modal.a} close={() => setModal(null)} />}

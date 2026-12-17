@@ -1,4 +1,4 @@
-const pages = ["Мои аддоны", "Каталог", "Журнал", "Настройки"];
+const pages = ["Мои аддоны", "Каталог", "Настройки"];
 const stamp = (a, today = new Date().toISOString().slice(0, 10)) => {
   const recent = (d) => {
     const age = (Date.parse(today) - Date.parse(d)) / 86400000;

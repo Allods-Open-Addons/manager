@@ -1043,6 +1043,58 @@ header > div:first-child {
   min-width: 0;
   flex: 1;
 }
+.app .settings {
+  gap: 20px;
+}
+.app .settings .fui-Card {
+  padding: 20px;
+  gap: 16px;
+  min-width: 0;
+}
+.app .settings .folderPanel {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 154px;
+  align-items: center;
+}
+.folderPanel > svg {
+  align-self: start;
+  margin-top: 2px;
+}
+.settings h2 {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 16px;
+  line-height: 24px;
+  margin: 0;
+}
+.folderText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 24px 22px 20px;
+  gap: 4px;
+}
+.folderText p,
+.folderText small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app small.folderError {
+  color: var(--colorPaletteRedForeground1);
+}
+.logPanel .journal {
+  max-height: 336px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.logPanel .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 152px 154px;
+}
+.logPanel .line > * {
+  min-width: 0;
+}
 .statusLine {
   display: block;
   white-space: nowrap;

@@ -69,7 +69,7 @@ function download(rows) {
         .join("\t"),
     );
   const file = new Blob(
-    ["\uFEFFAllods Open Addons — журнал (UTC)\r\n", lines.join("\r\n")],
+    ["\uFEFFAllods Open Addons — логи приложения (UTC)\r\n", lines.join("\r\n")],
     { type: "text/plain;charset=utf-8" },
   );
   const url = URL.createObjectURL(file);
@@ -104,7 +104,7 @@ export function Journal({ journal: { rows, record, volatile } }) {
       fail(false);
     } catch {
       fail(true);
-      record("Выгрузка", "Не удалось создать файл журнала", true);
+      record("Выгрузка", "Не удалось создать файл логов", true);
     }
   }
   return (
@@ -112,8 +112,8 @@ export function Journal({ journal: { rows, record, volatile } }) {
       <div className="line">
         <Input
           className="grow"
-          aria-label="Поиск по журналу"
-          placeholder="Поиск по журналу"
+          aria-label="Поиск по логам"
+          placeholder="Поиск по логам"
           contentBefore={<Search20Regular />}
           value={query}
           onChange={(_, d) => search(d.value)}
@@ -131,7 +131,7 @@ export function Journal({ journal: { rows, record, volatile } }) {
           icon={<ArrowDownload20Regular />}
           onClick={exportAll}
         >
-          Скачать весь журнал
+          Скачать логи
         </Button>
       </div>
       <small>
@@ -148,7 +148,7 @@ export function Journal({ journal: { rows, record, volatile } }) {
       )}
       {failed && (
         <MessageBar intent="error">
-          <MessageBarBody>Не удалось создать файл журнала.</MessageBarBody>
+          <MessageBarBody>Не удалось создать файл логов.</MessageBarBody>
         </MessageBar>
       )}
       <div className="journal">

@@ -114,5 +114,21 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   await delay(100);
   (await element("nav button")).click();
   assert.equal((await element(".library strong")).textContent, "Local");
+  const buttons = w.document.querySelectorAll("nav button");
+  assert.deepEqual(
+    Array.from(buttons, (b) => b.textContent),
+    ["Мои аддоны", "Каталог", "Настройки"],
+  );
+  w.manager.select = async () => ({ error: true, code: "ENOENT" });
+  buttons[2].click();
+  assert.equal((await element(".logPanel h2")).textContent, "Логи приложения");
+  (await element(".folderPanel button")).click();
+  await element(".folderPanel .folderError");
+  buttons[0].click();
+  await element(".library");
+  assert.equal(w.document.querySelector(".folderError, .fui-MessageBar"), null);
+  buttons[1].click();
+  await element(".tile");
+  assert.equal(w.document.querySelector(".folderError, .fui-MessageBar"), null);
   assert.deepEqual(errors, []);
 });
