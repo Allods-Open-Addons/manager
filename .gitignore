@@ -1,0 +1,9 @@
+node_modules/
+backups/
+*.key
+.env*
+dist/
+work/
+*.log
+.DS_Store
+Thumbs.db
