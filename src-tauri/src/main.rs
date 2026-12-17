@@ -10,7 +10,13 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tauri::Manager;
 use tokio::sync::Mutex;
-type Shared = Arc<Mutex<Inventory>>;
+#[derive(Default)]
+struct Runtime {
+    refresh: Mutex<()>,
+    scanner: Mutex<()>,
+    current: Mutex<Arc<Inventory>>,
+}
+type Shared = Arc<Runtime>;
 
 fn smoke() -> bool {
     std::env::args().any(|a| a == "--smoke")
@@ -22,21 +28,23 @@ fn ready(app: tauri::AppHandle, success: bool) {
     }
 }
 #[tauri::command]
-fn game_state() -> &'static str {
-    library::state()
+async fn game_state() -> &'static str {
+    tauri::async_runtime::spawn_blocking(library::state)
+        .await
+        .unwrap_or("unknown")
 }
 #[tauri::command]
 async fn catalog(app: tauri::AppHandle) -> Value {
     let state = app.state::<Shared>();
-    let mut data = state.lock().await;
+    let _permit = state.refresh.lock().await;
     match catalog::refresh().await {
         Ok((response, inventory)) => {
-            *data = inventory;
+            *state.current.lock().await = Arc::new(inventory);
             response
         }
         Err(e) => {
             tracing::warn!("Catalog rejected: {e}");
-            *data = Inventory::default();
+            *state.current.lock().await = Arc::default();
             json!({"error":true})
         }
     }
@@ -53,7 +61,38 @@ fn failure(e: anyhow::Error) -> Value {
     };
     json!({"error":true,"code":code})
 }
+fn consistent_scan<T>(state: &Runtime, mut read: impl FnMut(&Inventory) -> Result<T>) -> Result<T> {
+    loop {
+        let snapshot = state.current.blocking_lock().clone();
+        let value = read(&snapshot)?;
+        if Arc::ptr_eq(&snapshot, &state.current.blocking_lock()) {
+            return Ok(value);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn discard_stale_scan() {
+    let state = Runtime::default();
+    let mut reads = 0;
+    let result = consistent_scan(&state, |snapshot| {
+        reads += 1;
+        if reads == 1 {
+            *state.current.try_lock().unwrap() = Arc::new(Inventory {
+                expires: 99,
+                versions: vec![],
+            });
+        }
+        Ok(snapshot.expires)
+    })
+    .unwrap();
+    assert_eq!((reads, result), (2, 99));
+}
+
 async fn scan(state: Shared, choose: bool) -> Result<Value> {
+    let gate = state.clone();
+    let _permit = gate.scanner.lock().await;
     tauri::async_runtime::spawn_blocking(move || -> Result<Value> {
         let folder = if choose {
             library::guard(library::state())?;
@@ -69,13 +108,14 @@ async fn scan(state: Shared, choose: bool) -> Result<Value> {
         } else {
             return Ok(json!({"items":[]}));
         };
-        let inventory = state.blocking_lock();
-        let versions = if inventory.expires > chrono::Utc::now().timestamp() {
-            inventory.versions.as_slice()
-        } else {
-            &[]
-        };
-        let result = library::scan(folder, versions, library::state)?;
+        let result = consistent_scan(&state, |inventory| {
+            let versions = if inventory.expires > chrono::Utc::now().timestamp() {
+                inventory.versions.as_slice()
+            } else {
+                &[]
+            };
+            library::scan(folder.clone(), versions, library::state)
+        })?;
         if choose {
             store::set("folder", &serde_json::to_vec(&result["folder"])?)?;
         }

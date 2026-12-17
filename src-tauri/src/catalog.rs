@@ -4,6 +4,9 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Utc};
+use futures_util::{StreamExt, TryStreamExt, stream};
+use std::sync::Arc;
+const DOWNLOADS: usize = 3;
 use reqwest::{Client, redirect::Policy};
 
 use serde_json::{Value as V, json};
@@ -159,7 +162,7 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
 }
 
 pub async fn refresh() -> Result<(V, Inventory)> {
-    let last = store::previous()?;
+    let last = tokio::task::spawn_blocking(store::previous).await??;
     let client = Client::builder()
         .user_agent("Allods-Open-Addons-Manager")
         .timeout(Duration::from_secs(30))
@@ -241,19 +244,35 @@ pub async fn refresh() -> Result<(V, Inventory)> {
             uuid.get_version_num() == 5 && uuid.to_string() == id && ids.insert(id),
             "Invalid addon ID"
         );
-        let name = format!("resources-{id}.json");
-        let raw = src.get(&name, 45 * MB).await?;
-        trust::target(&repo, &name, &raw)?;
-        ensure!(
-            format!("sha256:{}", hash(&raw)) == a["resources"],
-            "Resource mismatch"
-        );
-        items.push(card(
-            a,
-            &serde_json::from_slice(&raw)?,
-            &blocked,
-            &mut inventory,
-        )?);
+    }
+    let repo = Arc::new(repo);
+    let blocked = Arc::new(blocked);
+    let src = Arc::new(src);
+    let jobs = list(&index["addons"])?.clone().into_iter().map(|a| {
+        let src = src.clone();
+        let repo = repo.clone();
+        let blocked = blocked.clone();
+        async move {
+            let name = format!("resources-{}.json", text(&a["id"])?);
+            let raw = src.get(&name, 45 * MB).await?;
+            tokio::task::spawn_blocking(move || -> Result<_> {
+                trust::target(&repo, &name, &raw)?;
+                ensure!(
+                    format!("sha256:{}", hash(&raw)) == a["resources"],
+                    "Resource mismatch"
+                );
+                let mut approved = Inventory::default();
+                let view = card(&a, &serde_json::from_slice(&raw)?, &blocked, &mut approved)?;
+                Ok((view, approved.versions))
+            })
+            .await?
+        }
+    });
+    // Preserve the signed order while bounding network requests and JSON parsing.
+    let mut resources = stream::iter(jobs).buffered(DOWNLOADS);
+    while let Some((view, versions)) = resources.try_next().await? {
+        items.push(view);
+        inventory.versions.extend(versions);
     }
     let accepted = Accepted {
         serial,
@@ -261,8 +280,11 @@ pub async fn refresh() -> Result<(V, Inventory)> {
         root_version: roots,
         root_digest: hash(&fs::read(stage.path().join(format!("{roots}.root.json")))?),
     };
-    store::set("accepted", &serde_json::to_vec(&accepted)?)?;
-    Ok((json!({"serial":serial,"items":items}), inventory))
+    tokio::task::spawn_blocking(move || store::set("accepted", &serde_json::to_vec(&accepted)?))
+        .await??;
+    let mut response = json!({"serial":serial});
+    response["items"] = V::Array(items);
+    Ok((response, inventory))
 }
 
 fn validate_index(index: &V, serial: u64, now: i64) -> Result<i64> {

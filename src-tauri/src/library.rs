@@ -1,11 +1,20 @@
 use crate::catalog::Version;
+use rayon::prelude::*;
+use std::sync::LazyLock;
+static WORKERS: LazyLock<rayon::ThreadPool> = LazyLock::new(|| {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(2)))
+        .thread_name(|n| format!("addon-scan-{n}"))
+        .build()
+        .expect("scan pool")
+});
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::{Cursor, Read},
+    io::{BufReader, Read},
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -57,20 +66,29 @@ pub fn guard(status: &str) -> Result<()> {
     }
 }
 const MB: u64 = 1024 * 1024;
+// All workers in this scan share the same process snapshot deadline.
+struct GameGate {
+    probe: fn() -> &'static str,
+    status: std::sync::Mutex<(Instant, &'static str)>,
+}
+impl GameGate {
+    fn check(&self) -> Result<()> {
+        let mut lock = self.status.lock().map_err(|_| anyhow::anyhow!("UNKNOWN"))?;
+        if lock.1 == "closed" && lock.0.elapsed().as_millis() >= 250 {
+            *lock = (Instant::now(), (self.probe)());
+        }
+        guard(lock.1)
+    }
+}
 struct Scan<'a> {
     candidates: Vec<&'a Version>,
     hashes: HashMap<String, String>,
     total: u64,
-    last: Instant,
-    probe: fn() -> &'static str,
+    gate: &'a GameGate,
 }
 impl Scan<'_> {
-    fn check(&mut self) -> Result<()> {
-        if self.last.elapsed().as_millis() > 500 {
-            guard((self.probe)())?;
-            self.last = Instant::now()
-        }
-        Ok(())
+    fn check(&self) -> Result<()> {
+        self.gate.check()
     }
     fn file(&mut self, key: &str, size: u64, mut input: impl Read) -> Result<()> {
         self.check()?;
@@ -135,10 +153,7 @@ impl Scan<'_> {
     fn pak(&mut self, path: &Path) -> Result<()> {
         let f = fs::File::open(path)?;
         ensure!(f.metadata()?.len() <= 50 * MB, "Large archive");
-        let mut bytes = vec![];
-        f.take(50 * MB + 1).read_to_end(&mut bytes)?;
-        ensure!(bytes.len() as u64 <= 50 * MB, "Large archive");
-        let mut z = zip::ZipArchive::new(Cursor::new(bytes))?;
+        let mut z = zip::ZipArchive::new(BufReader::new(f))?;
         ensure!(z.len() <= 10000, "Too many entries");
         let root = format!("Mods/Addons/{}/", self.candidates[0].name);
         let mut seen = HashSet::new();
@@ -174,12 +189,20 @@ fn safe(meta: &fs::Metadata) -> Result<()> {
     ensure!(meta.file_attributes() & 0x400 == 0, "Reparse point");
     Ok(())
 }
-pub fn scan(
+pub fn scan(folder: PathBuf, versions: &[Version], probe: fn() -> &'static str) -> Result<Value> {
+    scan_with(&WORKERS, folder, versions, probe)
+}
+fn scan_with(
+    pool: &rayon::ThreadPool,
     mut folder: PathBuf,
     versions: &[Version],
     probe: fn() -> &'static str,
 ) -> Result<Value> {
     guard(probe())?;
+    let gate = GameGate {
+        probe,
+        status: std::sync::Mutex::new((Instant::now(), "closed")),
+    };
     for suffix in ["data/Mods/Addons", "data/Mods", "data"] {
         let mut parent = folder.as_path();
         if suffix.split('/').rev().all(|part| {
@@ -202,59 +225,75 @@ pub fn scan(
         dir.push(part);
         safe(&fs::symlink_metadata(&dir)?)?;
     }
-    let mut items = vec![];
-    for file in fs::read_dir(dir)? {
-        let file = file?;
-        let meta = fs::symlink_metadata(file.path())?;
-        if safe(&meta).is_err() {
-            continue;
-        }
-        let name = file.file_name();
-        let candidates: Vec<_> = versions
-            .iter()
-            .filter(|v| {
-                let expected = if v.pak {
-                    format!("{}.pak", v.name)
-                } else {
-                    v.name.clone()
-                };
-                v.pak == meta.is_file()
-                    && name.eq_ignore_ascii_case(expected)
-                    && v.files.contains_key("AddonDesc.(UIAddon).xdb")
-                    && ["json", "yaml", "yml"]
-                        .iter()
-                        .filter(|ext| v.files.contains_key(&format!("addon-manifest.{ext}")))
-                        .count()
-                        == 1
-            })
-            .collect();
-        if candidates.is_empty() {
-            continue;
-        }
-        guard(probe())?;
-        let mut check = Scan {
-            candidates,
-            hashes: HashMap::new(),
-            total: 0,
-            last: Instant::now(),
-            probe,
-        };
-        let result = if meta.is_dir() {
-            check.folder(&file.path(), "")
-        } else {
-            check.pak(&file.path())
-        };
-        if let Err(e) = result {
-            if matches!(e.to_string().as_str(), "UNKNOWN" | "RUNNING") {
-                return Err(e);
-            }
-            continue;
-        }
-        check.candidates.retain(|v| v.files == check.hashes);
-        if let [v] = check.candidates.as_slice() {
-            items.push(json!({"id":v.id,"name":v.name,"version":v.version}))
+    let mut by_name: HashMap<String, Vec<&Version>> = HashMap::new();
+    for v in versions {
+        if v.files.contains_key("AddonDesc.(UIAddon).xdb")
+            && ["json", "yaml", "yml"]
+                .iter()
+                .filter(|ext| v.files.contains_key(&format!("addon-manifest.{ext}")))
+                .count()
+                == 1
+        {
+            let suffix = if v.pak { ".pak" } else { "" };
+            by_name
+                .entry(format!("{}{suffix}", v.name.to_ascii_lowercase()))
+                .or_default()
+                .push(v);
         }
     }
+    let mut jobs = vec![];
+    for file in fs::read_dir(dir)? {
+        gate.check()?;
+        let file = file?;
+        let Some(candidates) =
+            by_name.get(&file.file_name().to_string_lossy().to_ascii_lowercase())
+        else {
+            continue;
+        };
+        jobs.push((file, candidates));
+    }
+    let rows = pool.install(|| {
+        jobs.into_par_iter()
+            .map(|(file, entries)| -> Result<Option<Value>> {
+                gate.check()?;
+                let meta = fs::symlink_metadata(file.path())?;
+                if safe(&meta).is_err() {
+                    return Ok(None);
+                }
+                let candidates: Vec<_> = entries
+                    .iter()
+                    .copied()
+                    .filter(|v| v.pak == meta.is_file())
+                    .collect();
+                if candidates.is_empty() {
+                    return Ok(None);
+                }
+                let mut check = Scan {
+                    candidates,
+                    hashes: HashMap::new(),
+                    total: 0,
+                    gate: &gate,
+                };
+                let result = if meta.is_dir() {
+                    check.folder(&file.path(), "")
+                } else {
+                    check.pak(&file.path())
+                };
+                if let Err(e) = result {
+                    if matches!(e.to_string().as_str(), "UNKNOWN" | "RUNNING") {
+                        return Err(e);
+                    }
+                    return Ok(None);
+                }
+                check.candidates.retain(|v| v.files == check.hashes);
+                Ok(match check.candidates.as_slice() {
+                    [v] => Some(json!({"id":v.id,"name":v.name,"version":v.version})),
+                    _ => None,
+                })
+            })
+            .collect::<Result<Vec<_>>>()
+    })?;
+    let mut items = rows.into_iter().flatten().collect::<Vec<_>>();
     guard(probe())?;
     items.sort_by_key(|i| i["name"].as_str().unwrap_or_default().to_lowercase());
     Ok(json!({"folder":folder,"items":items}))
@@ -266,6 +305,15 @@ mod tests {
     use std::io::Write;
     #[test]
     fn closed_only() {
+        let gate = GameGate {
+            probe: || "running",
+            status: std::sync::Mutex::new((
+                Instant::now() - std::time::Duration::from_secs(1),
+                "closed",
+            )),
+        };
+        assert!(gate.check().is_err());
+        assert!(gate.check().is_err());
         for status in ["unknown", "running"] {
             assert!(guard(status).is_err())
         }
@@ -276,6 +324,58 @@ mod tests {
                 .to_string(),
             "RUNNING"
         );
+    }
+    #[test]
+    #[ignore = "manual throughput comparison with 400 synthetic packages"]
+    fn compare_scanners() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let dir = t.path().join("data/Mods/Addons");
+        fs::create_dir_all(&dir)?;
+        let mut versions = Vec::new();
+        let script = "-- test content\n".repeat(16384);
+        for i in 0..400 {
+            let name = format!("Demo{i}");
+            let mut zip = zip::ZipWriter::new(fs::File::create(dir.join(format!("{name}.pak")))?);
+            let mut files = HashMap::new();
+            for (key, val) in [
+                ("addon-manifest.yml", "name: Demo"),
+                ("AddonDesc.(UIAddon).xdb", "xml"),
+                ("main.lua", script.as_str()),
+            ] {
+                zip.start_file(
+                    format!("Mods/Addons/{name}/{key}"),
+                    zip::write::SimpleFileOptions::default(),
+                )?;
+                zip.write_all(val.as_bytes())?;
+                files.insert(
+                    key.to_owned(),
+                    format!("sha256:{}", crate::trust::hash(val.as_bytes())),
+                );
+            }
+            zip.finish()?;
+            versions.push(Version {
+                id: name.clone(),
+                name,
+                version: "1".into(),
+                pak: true,
+                files,
+            });
+        }
+        let one = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+        let two = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+        let mut baseline = None;
+        for pool in [&one, &two, &two, &one, &one, &two] {
+            let start = Instant::now();
+            let result = scan_with(pool, dir.clone(), &versions, || "closed")?;
+            println!(
+                "{} workers: {} ms",
+                pool.current_num_threads(),
+                start.elapsed().as_millis()
+            );
+            assert_eq!(result["items"].as_array().unwrap().len(), 400);
+            assert_eq!(&result, baseline.get_or_insert_with(|| result.clone()));
+        }
+        Ok(())
     }
     #[test]
     fn verify_both_formats() -> Result<()> {
