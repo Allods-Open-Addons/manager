@@ -7,3 +7,4 @@ async fn main() -> anyhow::Result<()> {
     println!("{}", v["serial"]);
     Ok(())
 }
+mod library;
