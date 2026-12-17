@@ -7,3 +7,5 @@ work/
 *.log
 .DS_Store
 Thumbs.db
+/app.js
+/app.js.LEGAL.txt

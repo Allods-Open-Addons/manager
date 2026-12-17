@@ -115,8 +115,14 @@ function validate(index, serial) {
       a.enabled === true &&
         a.manifest.schema.version === "1.0.0" &&
         typeof a.manifest.name === "string" &&
+        typeof (a.manifest.installName ?? a.manifest.name) === "string" &&
+        typeof a.manifest.description.short.ru === "string" &&
+        typeof a.release.version === "string" &&
+        Array.isArray(a.manifest.authors) &&
         a.manifest.authors.length &&
-        Array.isArray(a.manifest.tags),
+        a.manifest.authors.every((author) => typeof author.name === "string") &&
+        Array.isArray(a.manifest.tags) &&
+        a.manifest.tags.every((tag) => typeof tag.ru === "string"),
       "Invalid entry",
     );
   }
