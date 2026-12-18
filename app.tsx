@@ -1,3 +1,4 @@
+import { Automation, automation } from "./Automation";
 import {
   preferences,
   savePreferences,
@@ -755,6 +756,10 @@ function App() {
     index: "Загружаем список аддонов…",
     demo: "Готовим демонстрационный каталог…",
   };
+  async function automatic() {
+    if (!("__TAURI_INTERNALS__" in window)) return false;
+    return automation("addons").catch(() => false);
+  }
   async function loadCatalog() {
     setStage("fetch");
     pending(true);
@@ -795,7 +800,21 @@ function App() {
           : tr("Не удалось открыть папку игры. Выберите другую.")
       : "";
     warn((old) => (msg ? { ...old, [origin]: msg } : {}));
-    if (!result.error) save(result);
+    if (!result.error) {
+      save(result);
+      if (result.updated)
+        record(
+          tr("Автообновление аддонов"),
+          tr("Обновлено аддонов · ") + result.updated,
+        );
+      if (result.failed)
+        record(
+          tr("Автообновление аддонов"),
+          tr("Не удалось обновить · ") + result.failed,
+          true,
+        );
+      if (choose && (await automatic())) void loadCatalog();
+    }
     if (result.error || result.folder)
       record(
         tr("Папка игры"),
@@ -812,13 +831,22 @@ function App() {
       const state = await window.manager.gameState().catch(() => "unknown");
       if (!alive) return;
       setGame(state);
-      if (last && last !== "closed" && state === "closed")
-        await loadGame(false, 0);
+      if (last && last !== "closed" && state === "closed") {
+        if (await automatic()) await loadCatalog();
+        else await loadGame(false, 0);
+      }
       last = state;
       if (alive) timer = setTimeout(poll, 3000);
     }
     poll();
+    const interval = setInterval(
+      async () => {
+        if ((await automatic()) && alive) await loadCatalog();
+      },
+      6 * 60 * 60 * 1000,
+    );
     return () => {
+      clearInterval(interval);
       alive = false;
       clearTimeout(timer);
     };
@@ -1099,6 +1127,7 @@ function App() {
                     </Button>
                   </div>
                 )}
+                <Automation refresh={() => void loadCatalog()} />
                 <ExportLogs journal={journal} />
                 {updates}
               </Card>

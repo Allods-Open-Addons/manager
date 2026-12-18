@@ -184,12 +184,38 @@ impl Scan<'_> {
         Ok(())
     }
 }
-fn safe(meta: &fs::Metadata) -> Result<()> {
+pub(crate) fn verify_path(path: &Path, v: &Version, probe: fn() -> &'static str) -> Result<()> {
+    guard(probe())?;
+    let meta = fs::symlink_metadata(path)?;
+    safe(&meta)?;
+    ensure!(
+        if v.pak { meta.is_file() } else { meta.is_dir() },
+        "Format mismatch"
+    );
+    let gate = GameGate {
+        probe,
+        status: std::sync::Mutex::new((Instant::now(), "closed")),
+    };
+    let mut scan = Scan {
+        candidates: vec![v],
+        hashes: HashMap::new(),
+        total: 0,
+        gate: &gate,
+    };
+    if v.pak {
+        scan.pak(path)?
+    } else {
+        scan.folder(path, "")?
+    };
+    ensure!(scan.hashes == v.files, "Incomplete addon");
+    guard(probe())
+}
+pub(crate) fn safe(meta: &fs::Metadata) -> Result<()> {
     use std::os::windows::fs::MetadataExt;
     ensure!(meta.file_attributes() & 0x400 == 0, "Reparse point");
     Ok(())
 }
-fn locations(mut folder: PathBuf) -> Result<(PathBuf, PathBuf)> {
+pub(crate) fn locations(mut folder: PathBuf) -> Result<(PathBuf, PathBuf)> {
     for suffix in ["data/Mods/Addons", "data/Mods", "data"] {
         let mut parent = folder.as_path();
         if suffix.split('/').rev().all(|part| {

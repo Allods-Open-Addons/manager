@@ -21,14 +21,18 @@ pub fn empty() -> bool {
     benchmark() && FIRST.swap(false, Ordering::SeqCst)
 }
 pub fn library(state: &Inventory) -> Value {
+    static UPDATED: AtomicBool = AtomicBool::new(false);
+    let automatic = !benchmark() && !smoke() && store::auto_update(None).unwrap_or(false);
+    let changed = automatic && !state.versions.is_empty() && !UPDATED.swap(true, Ordering::SeqCst);
+    let updated = UPDATED.load(Ordering::SeqCst);
     let items: Vec<_> = state
         .versions
         .iter()
         .take(20)
         .enumerate()
-        .map(|(i, v)| json!({"id":v.id,"name":v.name,"version":if i%3==0{"0.9.0"}else{&v.version}}))
+        .map(|(i, v)| json!({"id":v.id,"name":v.name,"version":if !updated&&i%3==0{"0.9.0"}else{&v.version}}))
         .collect();
-    json!({"items":items,"folder":"Demo"})
+    json!({"items":items,"folder":"Demo","updated":if changed{items.len().div_ceil(3)}else{0}})
 }
 fn log(label: &str) {
     if let Ok(mut file) = fs::OpenOptions::new().append(true).create(true).open(

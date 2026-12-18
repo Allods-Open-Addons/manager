@@ -1295,3 +1295,24 @@ img.artwork.failed {
     max-height: 45vh;
   }
 }
+
+.automation {
+  display: grid;
+  gap: 14px;
+}
+.automationRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 12px;
+}
+.automationRow label {
+  font-weight: 500;
+  cursor: pointer;
+}
+.automationRow small {
+  display: block;
+  color: var(--mut);
+  line-height: 20px;
+  min-height: 20px;
+}

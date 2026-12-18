@@ -7,6 +7,17 @@ export function switchLanguage(next: Locale) {
   language = next;
 }
 const en: Record<string, string> = {
+  "Запускать при входе в Windows": "Start when I sign in to Windows",
+  "Автоматически обновлять аддоны": "Update addons automatically",
+  "Не удалось изменить настройку.": "Could not change this setting.",
+  "Только при закрытой игре. Перед обновлением сохраняется копия.":
+    "Only when the game is closed. A copy is saved before updating.",
+  "Запускать Manager для текущего пользователя.":
+    "Start Manager for the current user.",
+  "Автообновление аддонов": "Automatic addon updates",
+  "Обновлено аддонов · ": "Updated addons · ",
+  "Не удалось обновить · ": "Failed to update · ",
+
   "Настройки недоступны. Проверьте файл settings.json.":
     "Settings unavailable. Check settings.json.",
   "Получаем актуальный каталог…": "Fetching the latest catalog…",

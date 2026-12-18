@@ -47,6 +47,11 @@ struct Game {
 }
 #[derive(Serialize, Deserialize)]
 struct Settings {
+    #[serde(default, rename = "autoUpdateAddons")]
+    auto_update: bool,
+    #[cfg(feature = "demo")]
+    #[serde(default, rename = "demoStartup")]
+    demo_startup: bool,
     interface: Interface,
     game: Game,
     cache: Limit,
@@ -108,6 +113,9 @@ fn initialize(home: &Path, defaults: Interface, limit: Limit) -> Result<Settings
     defaults.validate()?;
     limit.bytes()?;
     let initial = Settings {
+        auto_update: false,
+        #[cfg(feature = "demo")]
+        demo_startup: false,
         interface: defaults,
         game: Game {
             directory: old_folder(home)?,
@@ -178,6 +186,29 @@ pub fn previous() -> Result<Option<Accepted>> {
 }
 pub fn accept(value: &Accepted) -> Result<()> {
     write_json(&home()?.join("registry/trusted.json"), value)
+}
+
+pub fn auto_update(enabled: Option<bool>) -> Result<bool> {
+    let root = home()?;
+    if let Some(value) = enabled {
+        edit_at(&root, |s| s.auto_update = value)?
+    }
+    Ok(settings(&root)?.auto_update)
+}
+pub fn demo_startup(enabled: Option<bool>) -> Result<bool> {
+    #[cfg(feature = "demo")]
+    {
+        let root = home()?;
+        if let Some(value) = enabled {
+            edit_at(&root, |s| s.demo_startup = value)?
+        }
+        Ok(settings(&root)?.demo_startup)
+    }
+    #[cfg(not(feature = "demo"))]
+    {
+        let _ = enabled;
+        unreachable!()
+    }
 }
 
 #[cfg(test)]

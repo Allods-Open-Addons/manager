@@ -102,10 +102,15 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     ["Мои аддоны", "Каталог", "Настройки"],
   );
   w.manager.select = async () => ({ error: true, code: "ENOENT" });
+  const flags = { startup: false, addons: false };
   let saved, preferences;
   let cache = { limit: { amount: 250, unit: "MB" }, used: 2 * 1024 * 1024 };
   w.__TAURI_INTERNALS__ = {
     invoke: async (command, args) => {
+      if (command === "automation") {
+        if (args.enabled !== null) flags[args.setting] = args.enabled;
+        return flags[args.setting];
+      }
       if (command === "manager_update")
         return {
           status: args.install ? "simulated" : "available",
@@ -127,6 +132,21 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   const exportButton = await element(".exportLogs button");
   assert.equal(exportButton.textContent, "Выгрузить логи приложения");
   assert.equal(w.document.querySelector(".journal,.logPanel"), null);
+  const startup = await element("#auto-startup:enabled");
+  const automatic = await element("#auto-addons:enabled");
+  assert.ok(!startup.checked && !automatic.checked);
+  startup.click();
+  await delay(40);
+  assert.ok(flags.startup && !flags.addons && startup.checked);
+  startup.click();
+  await delay(40);
+  assert.ok(!flags.startup);
+  automatic.click();
+  await delay(100);
+  assert.ok(automatic.checked && flags.addons && !flags.startup);
+  automatic.click();
+  await delay(40);
+  assert.ok(!flags.addons);
   const update = await element(".systemPanel .updateRow button");
   update.click();
   await delay(50);

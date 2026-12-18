@@ -22,6 +22,8 @@ export type Catalog =
   | { demo?: boolean; serial: number; items: AddonData[]; error?: false }
   | { demo?: boolean; error: true; items?: never; serial?: never };
 export interface LibraryData {
+  updated?: number;
+  failed?: number;
   folder?: string;
   items: { id: string; name: string; version: string }[];
 }

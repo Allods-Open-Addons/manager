@@ -1,9 +1,11 @@
 #![windows_subsystem = "windows"]
+mod addons;
 mod cache;
 mod catalog;
 #[cfg(feature = "demo")]
 mod demo;
 mod library;
+mod startup;
 mod store;
 mod trust;
 mod update;
@@ -143,6 +145,7 @@ async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
         return Ok(demo::library(&inv));
     }
     let gate = state.clone();
+    let _catalog = gate.refresh.lock().await;
     let _permit = gate.scanner.lock().await;
     tauri::async_runtime::spawn_blocking(move || -> Result<Value> {
         let folder = if choose {
@@ -171,7 +174,11 @@ async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
             } else {
                 Vec::new()
             };
-            library::scan(folder.clone(), &versions, library::state)
+            let result = library::scan(folder.clone(), &versions, library::state)?;
+            if !choose && !smoke() && store::auto_update(None)? {
+                return addons::update(inventory, &versions, result);
+            }
+            Ok(result)
         })?;
         if choose {
             store::save_folder(serde_json::from_value(result["folder"].clone())?)?;
@@ -273,6 +280,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             update::manager_update,
+            startup::automation,
             store::interface_settings,
             set_ui_scale,
             cache::cache_settings,
