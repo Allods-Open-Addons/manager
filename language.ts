@@ -7,6 +7,19 @@ export function switchLanguage(next: Locale) {
   language = next;
 }
 const en: Record<string, string> = {
+  "Переустановить все": "Reinstall all",
+  "Переустановить текущие версии всех аддонов":
+    "Reinstall all addons at their current versions",
+  "Обновить все": "Update all",
+  Обновить: "Update",
+  "Установлена последняя версия": "Up to date",
+  "Действия применяются ко всем аддонам независимо от поиска.":
+    "Bulk actions include all addons regardless of search.",
+  "Сохраняем копии настроек…": "Saving settings copies…",
+  "Проверяем файлы…": "Checking files…",
+  "Переустанавливаем аддоны…": "Reinstalling addons…",
+  "Обновляем аддоны…": "Updating addons…",
+  "Переустановлено аддонов · ": "Reinstalled addons · ",
   "Запускать при входе в Windows": "Start when I sign in to Windows",
   "Автоматически обновлять аддоны": "Update addons automatically",
   "Не удалось изменить настройку.": "Could not change this setting.",

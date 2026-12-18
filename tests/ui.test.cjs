@@ -35,7 +35,7 @@ test("filter tags, author and short download counts", () => {
   assert.equal(fmt(12345), "12345");
   assert.equal(fmt(null), "—");
 });
-test("render verified entries, filter tags and strip unsafe markup", async (t) => {
+async function mount(t, manager) {
   const w = new JSDOM(await fs.readFile("index.html", "utf8"), {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -57,7 +57,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   w.scrollTo = w.HTMLElement.prototype.scrollIntoView = () => {};
   const errors = [];
   w.addEventListener("error", (e) => errors.push(e.message));
-  w.manager = {
+  w.manager = manager ?? {
     gameState: async () => "closed",
     catalog: async () => ({ serial: 10, items: [addon] }),
     library: async () => ({
@@ -74,6 +74,10 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     }
     assert.fail(selector + " " + errors.join());
   }
+  return { w, element, errors };
+}
+test("render verified entries, filter tags and strip unsafe markup", async (t) => {
+  const { w, element, errors } = await mount(t);
   const refresh = await element('button[aria-label="Обновить каталог"]');
   assert.ok(refresh.querySelector("svg"));
   assert.equal(refresh.textContent, "");
@@ -92,7 +96,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   await element(".libraryHead");
   assert.equal(w.document.querySelectorAll(".libraryHead").length, 1);
   assert.equal((await element(".library strong")).textContent, "Local");
-  (await element('.library[role="button"]')).click();
+  (await element(".library .openAddon")).click();
   assert.equal((await element(".read h2")).textContent, "Описание");
   (await element('[aria-label="Закрыть"]')).click();
   await delay(100);
@@ -248,4 +252,56 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   assert.equal(blank.textContent, "В каталоге пока нет аддонов");
   assert.equal(blank.children.length, 2);
   assert.deepEqual(errors, []);
+});
+
+test("demo updates one or all and reinstalls without changing versions", async (t) => {
+  const items = ["A", "B", "C"].map((i) => ({ ...addon, i, name: i }));
+  const { w, element } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({ serial: 1, demo: true, items }),
+    library: async () => ({
+      folder: "Demo",
+      items: items.map((a) => ({
+        id: a.i,
+        name: a.name,
+        version: a.i === "C" ? a.v : "0.9.0",
+      })),
+    }),
+  });
+  await element(".tile");
+  (await element("nav button")).click();
+  const single = await element(".menuSlot button");
+  const [reinstall, update] = w.document.querySelectorAll(".demoTools button");
+  const versions = () =>
+    Array.from(
+      w.document.querySelectorAll(".library .version"),
+      (el) => el.textContent,
+    );
+  const result = async (text) => {
+    for (let i = 0; i < 80; i++) {
+      if (w.document.querySelector(".demoStatus").textContent.includes(text))
+        return;
+      await delay(30);
+    }
+    assert.fail(w.document.querySelector(".demoStatus").textContent);
+  };
+  assert.equal(
+    w.document.querySelectorAll(".menuSlot button:disabled").length,
+    1,
+  );
+  single.click();
+  await delay(100);
+  assert.ok(update.disabled && reinstall.disabled);
+  assert.equal(w.document.querySelector('[role="dialog"]'), null);
+  await result("0.9.0 → 1.2.3");
+  (await element('[aria-label="Обновить список"]')).click();
+  await delay(100);
+  assert.deepEqual(versions(), ["1.2.3", "0.9.0", "1.2.3"]);
+  reinstall.click();
+  await result("Переустановлено аддонов · 3");
+  assert.deepEqual(versions(), ["1.2.3", "0.9.0", "1.2.3"]);
+  update.click();
+  await result("Обновлено аддонов · 1");
+  assert.deepEqual(versions(), Array(3).fill("1.2.3"));
+  assert.ok(update.disabled && !reinstall.disabled);
 });

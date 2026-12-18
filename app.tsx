@@ -1,3 +1,4 @@
+import { useDemoActions } from "./demoActions";
 import { Automation, automation } from "./Automation";
 import {
   preferences,
@@ -576,6 +577,7 @@ function Details({ a, close }: { a: AddonData; close: () => void }) {
   );
 }
 function Library({
+  demo,
   blocked,
   library,
   items,
@@ -584,6 +586,7 @@ function Library({
   query,
 }: {
   blocked: boolean;
+  demo: ReturnType<typeof useDemoActions>;
   library: LibraryData;
   items: AddonData[];
   choose: () => void;
@@ -591,12 +594,14 @@ function Library({
   query: string;
 }) {
   const { setModal } = useApp();
-  const local = library.items.filter((a) =>
+  const local = (demo?.rows ?? library.items).filter((a) =>
     a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <>
-      <div className="tools libraryTools">
+      <div
+        className={demo ? "tools libraryTools demoTools" : "tools libraryTools"}
+      >
         <Input
           className="grow"
           contentBefore={<Search20Regular />}
@@ -604,7 +609,34 @@ function Library({
           value={query}
           onChange={(_, d) => search(d.value)}
         />
+        {demo && (
+          <>
+            <Button
+              disabled={blocked || demo.running || !demo.rows.length}
+              title={tr("Переустановить текущие версии всех аддонов")}
+              onClick={() => demo.run("reinstall")}
+            >
+              {tr("Переустановить все")}
+            </Button>
+            <Button
+              appearance="primary"
+              disabled={blocked || demo.running || !demo.pending.length}
+              onClick={() => demo.run("update")}
+            >
+              {tr("Обновить все")} ({demo.pending.length})
+            </Button>
+          </>
+        )}
       </div>
+      {demo && (
+        <div className="demoStatus" role="status">
+          {demo.running && <Spinner size="tiny" />}
+          <span title={demo.message}>
+            {demo.message ||
+              tr("Действия применяются ко всем аддонам независимо от поиска.")}
+          </span>
+        </div>
+      )}
       {!library.folder ? (
         <Empty
           title={tr("Выберите папку игры")}
@@ -639,21 +671,17 @@ function Library({
           </div>
           {local.map((row) => {
             const a = items.find((item) => item.i === row.id);
+            const canUpdate = demo?.pending.some((item) => item.id === row.id);
             return (
-              <div
-                key={row.id}
-                className="entry library"
-                role={a ? "button" : undefined}
-                tabIndex={a ? 0 : undefined}
-                aria-haspopup={a ? "dialog" : undefined}
-                onClick={() => a && setModal({ a })}
-                onKeyDown={(e) => {
-                  if (a && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    setModal({ a });
-                  }
-                }}
-              >
+              <div key={row.id} className="entry library">
+                {a && (
+                  <button
+                    className="openAddon"
+                    aria-label={row.name}
+                    aria-haspopup="dialog"
+                    onClick={() => setModal({ a })}
+                  />
+                )}
                 <div className="identity">
                   <Icon a={a || { color: "#9963d6,#6442a6" }} />
                   <span>
@@ -674,7 +702,29 @@ function Library({
                   {fmt(a?.downloads)}
                 </span>
                 <small className="updateSlot">{a?.v || "—"}</small>
-                <span />
+                <span className="menuSlot">
+                  {demo && (
+                    <Tool
+                      label={
+                        canUpdate
+                          ? tr("Обновить") +
+                            " " +
+                            row.name +
+                            " · " +
+                            row.version +
+                            " → " +
+                            a?.v
+                          : row.name +
+                            " · " +
+                            tr("Установлена последняя версия")
+                      }
+                      appearance={canUpdate ? "primary" : "subtle"}
+                      disabled={blocked || demo.running || !canUpdate}
+                      icon={<ArrowClockwise20Regular />}
+                      onClick={() => demo.run("update", row.id)}
+                    />
+                  )}
+                </span>
               </div>
             );
           })}
@@ -730,6 +780,7 @@ function App() {
       ),
     [catalog, locale],
   );
+  const demo = useDemoActions(!!catalog?.demo, library, items, record);
   const authors = [...new Set(items.map((a) => a.author))].sort();
   const counts = new Map();
   for (const a of items)
@@ -985,7 +1036,7 @@ function App() {
               {page === 0 && library.folder && (
                 <Tool
                   label={tr("Обновить список")}
-                  disabled={blocked}
+                  disabled={blocked || demo?.running}
                   icon={<ArrowClockwise20Regular />}
                   onClick={() => loadGame()}
                 />
@@ -1062,7 +1113,7 @@ function App() {
               />
             ) : (
               <Library
-                {...{ library, items, choose, query, search, blocked }}
+                {...{ demo, library, items, choose, query, search, blocked }}
               />
             ))}
           {page === 2 && (
