@@ -427,15 +427,15 @@ function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
           <ArrowDownload16Regular />
           {fmt(a.downloads)}
         </span>
-        <div className="updateSlot">
-          {tile && (
+        {tile && (
+          <div className="updateSlot">
             <small
               title={f.sort === "addedAt" ? tr("Добавлен") : tr("Обновлён")}
             >
               {date(f.sort === "addedAt" ? a.addedAt : a.updatedAt)}
             </small>
-          )}
-        </div>
+          </div>
+        )}
         <Button size="small" appearance="transparent" onClick={detail}>
           {tr("Подробнее")}
         </Button>
