@@ -82,7 +82,7 @@ fn discard_stale_scan() {
         if reads == 1 {
             *state.current.try_lock().unwrap() = Arc::new(Inventory {
                 expires: 99,
-                versions: vec![],
+                ..Default::default()
             });
         }
         Ok(snapshot.expires)
@@ -98,7 +98,7 @@ async fn scan(state: Shared, choose: bool) -> Result<Value> {
         let folder = if choose {
             library::guard(library::state())?;
             let Some(folder) = rfd::FileDialog::new()
-                .set_title("Р’С‹Р±РµСЂРёС‚Рµ РїР°РїРєСѓ РђР»Р»РѕРґРѕРІ РћРЅР»Р°Р№РЅ")
+                .set_title("Р вЂ™РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р С—Р В°Р С—Р С”РЎС“ Р С’Р В»Р В»Р С•Р Т‘Р С•Р Р† Р С›Р Р…Р В»Р В°Р в„–Р Р…")
                 .pick_folder()
             else {
                 return Ok(Value::Null);
@@ -143,7 +143,10 @@ async fn export_log(content: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         ensure!(content.len() <= 2_000_000, "Log too large");
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter("РўРµРєСЃС‚РѕРІС‹Р№ С„Р°Р№Р»", &["txt"])
+            .add_filter(
+                "Р СћР ВµР С”РЎРѓРЎвЂљР С•Р Р†РЎвЂ№Р в„– РЎвЂћР В°Р в„–Р В»",
+                &["txt"],
+            )
             .set_file_name("Allods-Open-Addons.txt")
             .save_file()
         {
@@ -175,6 +178,23 @@ fn main() {
     }
     builder
         .manage(Shared::default())
+        .register_asynchronous_uri_scheme_protocol("aoa", |ctx, req, responder| {
+            let state = ctx.app_handle().state::<Shared>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                let inv = state.current.lock().await.clone();
+                let response = match catalog::picture(inv, req.uri().path()).await {
+                    Ok(data) => tauri::http::Response::builder()
+                        .header("Content-Type", "image/png")
+                        .header("Cache-Control", "no-store")
+                        .header("X-Content-Type-Options", "nosniff")
+                        .body(data),
+                    Err(_) => tauri::http::Response::builder()
+                        .status(404)
+                        .body(Vec::new()),
+                };
+                responder.respond(response.unwrap());
+            });
+        })
         .setup(move |app| {
             let window = app.get_webview_window("main").unwrap();
             if test {

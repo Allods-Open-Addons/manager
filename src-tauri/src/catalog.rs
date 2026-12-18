@@ -18,7 +18,7 @@ use std::{
 
 const RELEASES: &str = "https://github.com/Allods-Open-Addons/registry/releases";
 const MB: usize = 1024 * 1024;
-struct Source {
+pub(crate) struct Source {
     client: Client,
     serial: u64,
 }
@@ -75,6 +75,8 @@ pub struct Version {
 }
 #[derive(Default)]
 pub struct Inventory {
+    pub(crate) images: HashMap<String, Picture>,
+    pub(crate) source: Option<Arc<Source>>,
     pub expires: i64,
     pub versions: Vec<Version>,
 }
@@ -99,6 +101,67 @@ fn date(v: &V) -> Result<i64> {
 fn list(v: &V) -> Result<&Vec<V>> {
     v.as_array().context("Expected array")
 }
+use crate::cache::{Cache, MAX_BUNDLE};
+use base64::{Engine, engine::general_purpose::STANDARD};
+
+#[derive(Clone)]
+pub(crate) struct Picture {
+    bundle: String,
+    name: String,
+    key: String,
+}
+
+async fn bundle(src: &Source, name: &str, key: &str, generation: Option<i64>) -> Result<Vec<u8>> {
+    let lookup = key.to_owned();
+    if let Some(bytes) = tokio::task::spawn_blocking(move || {
+        Cache::open().and_then(|db| db.read(&lookup)).ok().flatten()
+    })
+    .await?
+    {
+        return Ok(bytes);
+    }
+    let bytes = src.get(name, MAX_BUNDLE).await?;
+    let key = key.to_owned();
+    tokio::task::spawn_blocking(move || {
+        ensure!(hash(&bytes) == key, "Resource mismatch");
+        if let Some(generation) = generation
+            && Cache::open()
+                .and_then(|db| db.write(&key, &bytes, generation))
+                .is_err()
+        {
+            tracing::warn!("Cache write failed");
+        }
+        Ok(bytes)
+    })
+    .await?
+}
+async fn generation() -> Option<i64> {
+    tokio::task::spawn_blocking(|| Cache::open().and_then(|c| c.generation()).ok())
+        .await
+        .ok()
+        .flatten()
+}
+fn png(bytes: &[u8], key: &str) -> Result<Vec<u8>> {
+    let resource: V = serde_json::from_slice(bytes)?;
+    let data = STANDARD.decode(text(&resource["images"][key])?)?;
+    ensure!(
+        data.starts_with(b"\x89PNG\r\n\x1a\n") && data.len() <= 12 * MB,
+        "Invalid PNG"
+    );
+    Ok(data)
+}
+pub async fn picture(inventory: Arc<Inventory>, path: &str) -> Result<Vec<u8>> {
+    static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let generation = generation().await;
+    let _permit = LIMIT.acquire().await?;
+    ensure!(inventory.expires > Utc::now().timestamp(), "Expired");
+    let info = inventory.images.get(path).context("Unknown image")?;
+    let src = inventory.source.as_ref().context("No release")?;
+    let raw = bundle(src, &info.name, &info.bundle, generation).await?;
+    let key = info.key.clone();
+    tokio::task::spawn_blocking(move || png(&raw, &key)).await?
+}
+
 fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -> Result<V> {
     let m = &a["manifest"];
     let r = &a["release"];
@@ -140,11 +203,20 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
         });
     }
     let img = &m["assets"]["images"];
-    let image = |key: &V| {
-        Some(format!(
-            "data:image/png;base64,{}",
-            data["images"].get(key.as_str()?)?.as_str()?
-        ))
+    let mut image = |key: &V| -> Option<String> {
+        let key = key.as_str()?;
+        data["images"].get(key)?.as_str()?;
+        let bundle = a["resources"].as_str()?.strip_prefix("sha256:")?;
+        let path = format!("/{}/{}", bundle, hash(key.as_bytes()));
+        inventory.images.insert(
+            path.clone(),
+            Picture {
+                bundle: bundle.into(),
+                name: format!("resources-{id}.json"),
+                key: key.into(),
+            },
+        );
+        Some(format!("http://aoa.localhost{path}"))
     };
     let readme = m["description"]["full"]["ru"]
         .as_str()
@@ -162,6 +234,7 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
 }
 
 pub async fn refresh() -> Result<(V, Inventory)> {
+    let epoch = generation().await;
     let last = tokio::task::spawn_blocking(store::previous).await??;
     let client = Client::builder()
         .user_agent("Allods-Open-Addons-Manager")
@@ -233,7 +306,7 @@ pub async fn refresh() -> Result<(V, Inventory)> {
         .collect::<Result<HashSet<_>>>()?;
     let mut inventory = Inventory {
         expires,
-        versions: vec![],
+        ..Default::default()
     };
     let mut items = vec![];
     let mut ids = HashSet::new();
@@ -248,13 +321,15 @@ pub async fn refresh() -> Result<(V, Inventory)> {
     let repo = Arc::new(repo);
     let blocked = Arc::new(blocked);
     let src = Arc::new(src);
+    inventory.source = Some(src.clone());
     let jobs = list(&index["addons"])?.clone().into_iter().map(|a| {
         let src = src.clone();
         let repo = repo.clone();
         let blocked = blocked.clone();
         async move {
             let name = format!("resources-{}.json", text(&a["id"])?);
-            let raw = src.get(&name, 45 * MB).await?;
+            let expected = digest(&a["resources"])?;
+            let raw = bundle(&src, &name, &expected[7..], epoch).await?;
             tokio::task::spawn_blocking(move || -> Result<_> {
                 trust::target(&repo, &name, &raw)?;
                 ensure!(
@@ -263,16 +338,17 @@ pub async fn refresh() -> Result<(V, Inventory)> {
                 );
                 let mut approved = Inventory::default();
                 let view = card(&a, &serde_json::from_slice(&raw)?, &blocked, &mut approved)?;
-                Ok((view, approved.versions))
+                Ok((view, approved))
             })
             .await?
         }
     });
     // Preserve the signed order while bounding network requests and JSON parsing.
     let mut resources = stream::iter(jobs).buffered(DOWNLOADS);
-    while let Some((view, versions)) = resources.try_next().await? {
+    while let Some((view, approved)) = resources.try_next().await? {
         items.push(view);
-        inventory.versions.extend(versions);
+        inventory.versions.extend(approved.versions);
+        inventory.images.extend(approved.images);
     }
     let accepted = Accepted {
         serial,

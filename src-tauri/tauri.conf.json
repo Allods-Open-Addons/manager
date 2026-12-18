@@ -17,7 +17,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'"
+      "csp": "default-src 'none'; script-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://aoa.localhost; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'"
     }
   },
   "bundle": {
