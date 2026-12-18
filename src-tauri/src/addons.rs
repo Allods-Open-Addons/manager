@@ -222,17 +222,13 @@ impl Job<'_> {
         Ok(())
     }
 }
-async fn download(entry: &Value) -> Result<Vec<u8>> {
+async fn download(client: &reqwest::Client, entry: &Value) -> Result<Vec<u8>> {
     let url = entry["release"]["url"].as_str().context("No URL")?;
     ensure!(
         url.starts_with("https://github.com/") && url.contains("/releases/download/"),
         "Invalid URL"
     );
-    let mut response = catalog::github_client(90)?
-        .get(url)
-        .send()
-        .await?
-        .error_for_status()?;
+    let mut response = client.get(url).send().await?.error_for_status()?;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         ensure!(
@@ -243,12 +239,33 @@ async fn download(entry: &Value) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+// Wait for each batch to be applied and dropped before fetching more packages.
+fn batches<'a, T, U, F: Future<Output = Result<U>>>(
+    jobs: &'a [T],
+    fetch: impl Fn(&'a T) -> F,
+    mut apply: impl FnMut(&T, Result<U>) -> Result<bool>,
+) -> Result<()> {
+    for batch in jobs.chunks(catalog::DOWNLOADS) {
+        let results = tauri::async_runtime::block_on(futures_util::future::join_all(
+            batch.iter().map(&fetch),
+        ));
+        for (job, result) in batch.iter().zip(results) {
+            if !apply(job, result)? {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Result<Value> {
     let folder = PathBuf::from(result["folder"].as_str().context("Missing path")?);
     let backups = std::env::current_exe()?.with_file_name("backups");
     let mut updated = 0;
     let mut failed = 0;
-    for row in result["items"].as_array_mut().context("Invalid list")? {
+    let rows = result["items"].as_array_mut().context("Invalid list")?;
+    let mut jobs = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
         let Some(new) = inv.versions.iter().find(|v| v.id == row["id"]) else {
             continue;
         };
@@ -256,7 +273,7 @@ pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Resul
             continue;
         }
         let entry = &inv.entries[&new.id];
-        let attempt = (|| -> Result<()> {
+        let attempt = (|| -> Result<Job<'_>> {
             let old = versions
                 .iter()
                 .find(|v| v.id == new.id && row["version"] == v.version)
@@ -269,28 +286,46 @@ pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Resul
                 semver::Version::parse(&target.version)? > semver::Version::parse(&old.version)?,
                 "Downgrade"
             );
-            let job = Job {
+            Ok(Job {
                 old,
                 new: target,
                 entry,
                 expires: inv.expires,
                 probe: library::state,
                 enabled: || store::auto_update(None).unwrap_or(false),
-            };
-            job.guard()?;
-            let bytes = tauri::async_runtime::block_on(download(entry))?;
-            job.apply(&folder, &backups, &bytes)
+            })
         })();
-        if attempt.is_ok() {
-            row["version"] = new.version.clone().into();
-            updated += 1
-        } else {
-            failed += 1
+        match attempt {
+            Ok(job) => jobs.push((index, job)),
+            Err(_) => failed += 1,
         }
-        library::guard(library::state())?;
-        if !store::auto_update(None)? {
-            break;
-        }
+    }
+    if !jobs.is_empty() {
+        let client = catalog::github_client(90)?;
+        batches(
+            &jobs,
+            |(_, job)| async {
+                job.guard()?;
+                download(&client, job.entry).await
+            },
+            |(index, job), bytes| {
+                library::guard(library::state())?;
+                if !store::auto_update(None)? {
+                    return Ok(false);
+                }
+                if bytes
+                    .and_then(|data| job.apply(&folder, &backups, &data))
+                    .is_ok()
+                {
+                    rows[*index]["version"] = job.new.version.clone().into();
+                    updated += 1;
+                } else {
+                    failed += 1;
+                }
+                library::guard(library::state())?;
+                store::auto_update(None)
+            },
+        )?;
     }
     result["updated"] = updated.into();
     result["failed"] = failed.into();
@@ -301,6 +336,48 @@ pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Resul
 mod tests {
     use super::*;
     use std::io::Write;
+    #[test]
+    fn batches_bound_downloads_and_isolate_errors() -> Result<()> {
+        use std::cell::Cell;
+        let jobs: Vec<_> = (0..400).collect();
+        let started = Cell::new(0);
+        let applied = Cell::new(0);
+        let active = Cell::new(0);
+        let peak = Cell::new(0);
+        batches(
+            &jobs,
+            |id| async {
+                let id = *id;
+                assert_eq!(applied.get(), id / 3 * 3);
+                started.set(started.get() + 1);
+                active.set(active.get() + 1);
+                peak.set(peak.get().max(active.get()));
+                tokio::task::yield_now().await;
+                active.set(active.get() - 1);
+                ensure!(id != 4, "Simulated failure");
+                Ok(id)
+            },
+            |&id, result| {
+                assert_eq!(active.get(), 0);
+                assert_eq!(result.ok(), (id != 4).then_some(id));
+                assert_eq!(applied.get(), id);
+                applied.set(id + 1);
+                Ok(true)
+            },
+        )?;
+        assert_eq!((started.get(), applied.get(), peak.get()), (400, 400, 3));
+        started.set(0);
+        batches(
+            &jobs,
+            |_| async {
+                started.set(started.get() + 1);
+                Ok(())
+            },
+            |_, _| Ok(false),
+        )?;
+        assert_eq!(started.get(), 3);
+        Ok(())
+    }
     fn fixture(pak: bool, version: &str) -> Result<(Version, Vec<u8>)> {
         let mut v = Version {
             id: "abc".into(),

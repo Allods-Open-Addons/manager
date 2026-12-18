@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Utc};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use std::sync::Arc;
-const DOWNLOADS: usize = 3;
+pub(crate) const DOWNLOADS: usize = 3;
 use reqwest::{Client, redirect::Policy};
 
 use serde_json::{Value as V, json};
