@@ -1101,3 +1101,10 @@ body {
   height: 20px;
   line-height: 20px;
 }
+
+.app .settings .localePanel {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0,1fr) 154px;
+}
+.localePanel svg { width:20px;height:20px; }

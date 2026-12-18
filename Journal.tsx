@@ -1,3 +1,4 @@
+import { tr, language } from "./language";
 import { invoke } from "@tauri-apps/api/core";
 import React, { useState, useEffect, useCallback } from "react";
 import { Button } from "@fluentui/react-components";
@@ -26,7 +27,7 @@ function load(): ReturnType<typeof event>[] {
 }
 export function useJournal() {
   const [rows, write] = useState(() => [
-    event("Запуск", "Allods Open Addons 0.2.0"),
+    event(tr("Запуск"), "Allods Open Addons 0.2.0"),
     ...load(),
   ]);
   const [volatile, setVolatile] = useState(false);
@@ -47,7 +48,7 @@ export function useJournal() {
   }, [rows]);
   useEffect(() => {
     const error = () =>
-      record("Приложение", "Непредвиденная ошибка интерфейса", true);
+      record(tr("Приложение"), tr("Непредвиденная ошибка интерфейса"), true);
     window.addEventListener("error", error);
     window.addEventListener("unhandledrejection", error);
     return () => {
@@ -62,11 +63,12 @@ function download(rows: ReturnType<typeof event>[]) {
     .slice()
     .reverse()
     .map((r) =>
-      [r.at, r.error ? "ОШИБКА" : "ИНФО", r.action, r.message]
+      [r.at, r.error ? tr("ОШИБКА") : tr("ИНФО"), r.action, r.message]
         .map((x) => x.replace(/[\r\n\t]+/g, " "))
         .join("\t"),
     );
   return invoke("export_log", {
+    language,
     content: "\uFEFFAllods Open Addons (UTC)\r\n" + lines.join("\r\n"),
   });
 }
@@ -84,7 +86,7 @@ export function ExportLogs({
       fail(false);
     } catch {
       fail(true);
-      record("Выгрузка", "Не удалось создать файл логов", true);
+      record(tr("Выгрузка"), tr("Не удалось создать файл логов"), true);
     } finally {
       setSaving(false);
     }
@@ -96,16 +98,16 @@ export function ExportLogs({
         disabled={saving}
         onClick={exportAll}
       >
-        Выгрузить логи приложения
+        {tr("Выгрузить логи приложения")}
       </Button>
       {failed ? (
         <small className="folderError" role="alert">
-          Не удалось сохранить файл.
+          {tr("Не удалось сохранить файл.")}
         </small>
       ) : (
         volatile && (
           <small role="status">
-            Логи доступны только до закрытия приложения.
+            {tr("Логи доступны только до закрытия приложения.")}
           </small>
         )
       )}

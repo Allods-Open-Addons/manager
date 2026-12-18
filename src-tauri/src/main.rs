@@ -91,14 +91,18 @@ fn discard_stale_scan() {
     assert_eq!((reads, result), (2, 99));
 }
 
-async fn scan(state: Shared, choose: bool) -> Result<Value> {
+async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
     let gate = state.clone();
     let _permit = gate.scanner.lock().await;
     tauri::async_runtime::spawn_blocking(move || -> Result<Value> {
         let folder = if choose {
             library::guard(library::state())?;
             let Some(folder) = rfd::FileDialog::new()
-                .set_title("Р вЂ™РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р С—Р В°Р С—Р С”РЎС“ Р С’Р В»Р В»Р С•Р Т‘Р С•Р Р† Р С›Р Р…Р В»Р В°Р в„–Р Р…")
+                .set_title(if english {
+                    "Choose the Allods Online folder"
+                } else {
+                    "Выберите папку Аллодов Онлайн"
+                })
                 .pick_folder()
             else {
                 return Ok(Value::Null);
@@ -127,24 +131,28 @@ async fn scan(state: Shared, choose: bool) -> Result<Value> {
 #[tauri::command]
 async fn library(app: tauri::AppHandle) -> Value {
     let state = app.state::<Shared>();
-    scan(state.inner().clone(), false)
+    scan(state.inner().clone(), false, false)
         .await
         .unwrap_or_else(failure)
 }
 #[tauri::command]
-async fn select_folder(app: tauri::AppHandle) -> Value {
+async fn select_folder(app: tauri::AppHandle, language: String) -> Value {
     let state = app.state::<Shared>();
-    scan(state.inner().clone(), true)
+    scan(state.inner().clone(), true, language == "en")
         .await
         .unwrap_or_else(failure)
 }
 #[tauri::command]
-async fn export_log(content: String) -> Result<(), String> {
+async fn export_log(content: String, language: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         ensure!(content.len() <= 2_000_000, "Log too large");
         if let Some(path) = rfd::FileDialog::new()
             .add_filter(
-                "Р СћР ВµР С”РЎРѓРЎвЂљР С•Р Р†РЎвЂ№Р в„– РЎвЂћР В°Р в„–Р В»",
+                if language == "en" {
+                    "Text file"
+                } else {
+                    "Текстовый файл"
+                },
                 &["txt"],
             )
             .set_file_name("Allods-Open-Addons.txt")

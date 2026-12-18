@@ -1,5 +1,7 @@
+import { language } from "./language";
 import { invoke } from "@tauri-apps/api/core";
 export interface AddonData {
+  english?: Pick<AddonData, "desc" | "tags" | "readme">;
   i: string;
   installName: string;
   name: string;
@@ -41,7 +43,7 @@ window.manager ??= {
   catalog: () => invoke<Catalog>("catalog"),
   gameState: () => invoke<string>("game_state"),
   library: () => invoke<GameResult>("library"),
-  select: () => invoke<GameResult | null>("select_folder"),
+  select: () => invoke<GameResult | null>("select_folder", { language }),
 };
 export function ready(success: boolean) {
   if ("__TAURI_INTERNALS__" in window) void invoke("ready", { success });

@@ -1,3 +1,4 @@
+import { tr, language } from "./language";
 import { invoke } from "@tauri-apps/api/core";
 import { Button, Card, Input, Select } from "@fluentui/react-components";
 import { Database20Regular } from "@fluentui/react-icons";
@@ -5,14 +6,15 @@ import { useEffect, useState } from "react";
 type Unit = "MB" | "GB";
 type Limit = { amount: number; unit: Unit };
 type Status = { limit: Limit; used: number };
-const labels = { MB: "МБ", GB: "ГБ" };
-const format = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+const labels = () => ({ MB: tr("МБ"), GB: tr("ГБ") });
+const format = () =>
+  new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
 function size(bytes: number) {
-  if (!bytes) return "0 МБ";
-  if (bytes < 104858) return "менее 0,1 МБ";
+  if (!bytes) return tr("0 МБ");
+  if (bytes < 104858) return tr("менее 0,1 МБ");
   return bytes >= 2 ** 30
-    ? format.format(bytes / 2 ** 30) + " ГБ"
-    : format.format(bytes / 2 ** 20) + " МБ";
+    ? format().format(bytes / 2 ** 30) + tr(" ГБ")
+    : format().format(bytes / 2 ** 20) + tr(" МБ");
 }
 function request(limit: Limit | null = null, clear = false) {
   return invoke<Status>("cache_settings", { limit, clear });
@@ -45,7 +47,7 @@ export function CacheSettings({ loading }: { loading: boolean }) {
       .catch(() => {
         if (active) {
           fail(true);
-          notify("Не удалось прочитать настройки кеша.");
+          notify(tr("Не удалось прочитать настройки кеша."));
         }
       })
       .finally(() => {
@@ -81,17 +83,17 @@ export function CacheSettings({ loading }: { loading: boolean }) {
       else reset(s);
       notify(
         action === "clear"
-          ? "Кеш очищен"
+          ? tr("Кеш очищен")
           : action === "save"
-            ? "Лимит сохранён"
+            ? tr("Лимит сохранён")
             : "",
       );
     } catch {
       fail(true);
       notify(
         action === "clear"
-          ? "Не удалось очистить кеш."
-          : "Не удалось сохранить настройки.",
+          ? tr("Не удалось очистить кеш.")
+          : tr("Не удалось сохранить настройки."),
       );
     } finally {
       setBusy(false);
@@ -106,16 +108,16 @@ export function CacheSettings({ loading }: { loading: boolean }) {
       <div className="cacheTitle">
         <h2>
           <Database20Regular />
-          Кеш
+          {tr("Кеш")}
         </h2>
         <span>
           {status
-            ? "Занято " +
+            ? tr("Занято ") +
               size(status.used) +
-              " из " +
-              format.format(status.limit.amount) +
+              tr(" из ") +
+              format().format(status.limit.amount) +
               " " +
-              labels[status.limit.unit]
+              labels()[status.limit.unit]
             : ""}
         </span>
       </div>
@@ -126,7 +128,7 @@ export function CacheSettings({ loading }: { loading: boolean }) {
           if (valid && dirty) void apply("save");
         }}
       >
-        <label htmlFor="cache-limit">Лимит кеша</label>
+        <label htmlFor="cache-limit">{tr("Лимит кеша")}</label>
         <Input
           id="cache-limit"
           type="text"
@@ -140,7 +142,7 @@ export function CacheSettings({ loading }: { loading: boolean }) {
           }}
         />
         <Select
-          aria-label="Единица объёма кеша"
+          aria-label={tr("Единица объёма кеша")}
           value={unit}
           disabled={busy || !status}
           onChange={(e) => {
@@ -148,22 +150,22 @@ export function CacheSettings({ loading }: { loading: boolean }) {
             changed();
           }}
         >
-          <option value="MB">МБ</option>
-          <option value="GB">ГБ</option>
+          <option value="MB">{tr("МБ")}</option>
+          <option value="GB">{tr("ГБ")}</option>
         </Select>
         <Button
           type="submit"
           appearance="primary"
           disabled={busy || !valid || !dirty}
         >
-          Сохранить
+          {tr("Сохранить")}
         </Button>
         <Button
           type="button"
           disabled={busy || status?.used === 0}
           onClick={() => apply(status ? "clear" : "retry")}
         >
-          {!status && !busy ? "Повторить" : "Очистить кеш"}
+          {!status && !busy ? tr("Повторить") : tr("Очистить кеш")}
         </Button>
       </form>
       <small
@@ -171,8 +173,9 @@ export function CacheSettings({ loading }: { loading: boolean }) {
         className={error || (status && !valid) ? "folderError" : ""}
       >
         {status && !valid
-          ? "Введите целое число больше нуля."
-          : message || "Изображения и описания аддонов можно загрузить заново."}
+          ? tr("Введите целое число больше нуля.")
+          : message ||
+            tr("Изображения и описания аддонов можно загрузить заново.")}
       </small>
     </Card>
   );

@@ -228,8 +228,21 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
             .as_str()
         })
         .unwrap_or(desc);
+    let eng_desc = m["description"]["short"]["eng"].as_str().unwrap_or(desc);
+    let eng_tags = list(&m["tags"])?
+        .iter()
+        .map(|t| {
+            t["eng"]
+                .as_str()
+                .unwrap_or_else(|| t["ru"].as_str().unwrap_or_default())
+        })
+        .collect::<Vec<_>>();
+    let eng_doc = m["description"]["full"]["eng"]
+        .as_str()
+        .and_then(|k| data["docs"][k].as_str())
+        .unwrap_or(if readme == desc { eng_desc } else { readme });
     Ok(
-        json!({"i":id,"installName":install,"name":name,"v":text(&r["version"])?,"desc":desc,"author":authors.join(", "),"tags":tags,"downloads":r["downloads"],"addedAt":text(&a["addedAt"])?.get(..10),"updatedAt":text(&r["updatedAt"])?.get(..10),"color":"#904edb,#6533af","icon256x256":image(&img["icon"]),"preview":image(&img["main"]),"showreel":img["carousel"].as_array().into_iter().flatten().filter_map(image).collect::<Vec<_>>(),"readme":readme}),
+        json!({"english":{"desc":eng_desc,"readme":eng_doc,"tags":eng_tags},"i":id,"installName":install,"name":name,"v":text(&r["version"])?,"desc":desc,"author":authors.join(", "),"tags":tags,"downloads":r["downloads"],"addedAt":text(&a["addedAt"])?.get(..10),"updatedAt":text(&r["updatedAt"])?.get(..10),"color":"#904edb,#6533af","icon256x256":image(&img["icon"]),"preview":image(&img["main"]),"showreel":img["carousel"].as_array().into_iter().flatten().filter_map(image).collect::<Vec<_>>(),"readme":readme}),
     )
 }
 

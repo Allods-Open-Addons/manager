@@ -1,3 +1,6 @@
+import { switchLanguage, type Locale } from "./language";
+import { LocalLanguage24Regular } from "@fluentui/react-icons";
+import { tr, language } from "./language";
 import { CacheSettings } from "./CacheSettings";
 import {
   ready,
@@ -90,7 +93,8 @@ type AppContext = {
 const Context = React.createContext<AppContext | null>(null);
 const useApp = () => useContext(Context)!;
 const icons = [Box24Regular, Grid24Regular, Settings24Regular];
-const date = (s: string) => s.split("-").reverse().join(".");
+const date = (s: string) =>
+  language === "en" ? s : s.split("-").reverse().join(".");
 function Icon({
   a,
   large = false,
@@ -119,7 +123,7 @@ function Mark({ a }: { a: AddonData }) {
       color={label === "Новинка" ? "success" : "informative"}
       appearance="filled"
     >
-      {label}
+      {tr(label)}
     </Badge>
   ) : null;
 }
@@ -173,8 +177,8 @@ function Filters() {
         <Input
           className="grow"
           contentBefore={<Search20Regular />}
-          aria-label="Поиск аддонов"
-          placeholder="Найти аддон"
+          aria-label={tr("Поиск аддонов")}
+          placeholder={tr("Найти аддон")}
           value={f.query}
           onChange={(_, d) => set({ query: d.value })}
         />
@@ -184,26 +188,27 @@ function Filters() {
           aria-expanded={open}
           onClick={() => show(!open)}
         >
-          Теги{f.selected.length ? " (" + f.selected.length + ")" : ""}
+          {tr("Теги")}
+          {f.selected.length ? " (" + f.selected.length + ")" : ""}
         </ToggleButton>
         <Select
-          aria-label="Автор"
+          aria-label={tr("Автор")}
           value={f.author}
           onChange={(e) => set({ author: e.target.value })}
         >
-          <option value="">Все авторы</option>
+          <option value="">{tr("Все авторы")}</option>
           {authors.map((x) => (
             <option key={x}>{x}</option>
           ))}
         </Select>
         <Select
-          aria-label="Сортировка"
+          aria-label={tr("Сортировка")}
           value={f.sort}
           onChange={(e) => set({ sort: e.target.value })}
         >
-          <option value="downloads">По популярности</option>
-          <option value="updatedAt">Последние обновления</option>
-          <option value="addedAt">Новинки</option>
+          <option value="downloads">{tr("По популярности")}</option>
+          <option value="updatedAt">{tr("Последние обновления")}</option>
+          <option value="addedAt">{tr("Новинки")}</option>
         </Select>
       </div>
       {open && (
@@ -212,8 +217,8 @@ function Filters() {
             <Input
               className="grow"
               autoFocus
-              placeholder="Поиск по тегам"
-              aria-label="Поиск по тегам"
+              placeholder={tr("Поиск по тегам")}
+              aria-label={tr("Поиск по тегам")}
               value={search}
               onChange={(_, d) => find(d.value)}
             />
@@ -224,16 +229,16 @@ function Filters() {
                 find("");
               }}
             >
-              Готово
+              {tr("Готово")}
             </Button>
           </div>
           <div className="line choices">
             {possible.slice(0, search ? 200 : 60).map((t) => (
               <Tag t={t} key={t} />
             ))}
-            {!possible.length && "Тег не найден"}
+            {!possible.length && tr("Тег не найден")}
             {possible.length > (search ? 200 : 60) && (
-              <small>Уточните поиск, чтобы увидеть другие теги</small>
+              <small>{tr("Уточните поиск, чтобы увидеть другие теги")}</small>
             )}
           </div>
         </Card>
@@ -241,16 +246,18 @@ function Filters() {
       <div className="line tags">
         {f.selected.length > 1 && (
           <Select
-            aria-label="Сочетание тегов"
+            aria-label={tr("Сочетание тегов")}
             size="small"
             value={f.any ? "any" : "all"}
             onChange={(e) => set({ any: e.target.value === "any" })}
           >
-            <option value="all">Все выбранные</option>
-            <option value="any">Любой из выбранных</option>
+            <option value="all">{tr("Все выбранные")}</option>
+            <option value="any">{tr("Любой из выбранных")}</option>
           </Select>
         )}
-        {tags.length > 0 && !active && !open && <small>Популярные теги</small>}
+        {tags.length > 0 && !active && !open && (
+          <small>{tr("Популярные теги")}</small>
+        )}
         {(active || open ? f.selected : tags.slice(0, 5)).map((t) => (
           <Tag t={t} key={t} />
         ))}
@@ -263,7 +270,7 @@ function Filters() {
               find("");
             }}
           >
-            Сбросить фильтры
+            {tr("Сбросить фильтры")}
           </Button>
         )}
       </div>
@@ -283,7 +290,7 @@ function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
       {tile && (
         <button
           className="cover"
-          aria-label={"Подробнее о " + a.name}
+          aria-label={tr("Подробнее о ") + a.name}
           onClick={detail}
         >
           {a.preview ? (
@@ -327,12 +334,12 @@ function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
                   className="extra"
                   size="small"
                   appearance="subtle"
-                  aria-label={"Все теги " + a.name}
+                  aria-label={tr("Все теги ") + a.name}
                 >
                   +{a.tags.length - 3}
                 </Button>
               </PopoverTrigger>
-              <PopoverSurface className="allTags" aria-label="Все теги">
+              <PopoverSurface className="allTags" aria-label={tr("Все теги")}>
                 <div className="line">
                   {a.tags.map((t) => (
                     <Tag key={t} t={t} />
@@ -344,19 +351,21 @@ function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
         </div>
       </div>
       <div className="row actions">
-        <span className="downloads" title="Скачивания">
+        <span className="downloads" title={tr("Скачивания")}>
           <ArrowDownload16Regular />
           {fmt(a.downloads)}
         </span>
         <div className="updateSlot">
           {tile && (
-            <small title={f.sort === "addedAt" ? "Добавлен" : "Обновлён"}>
+            <small
+              title={f.sort === "addedAt" ? tr("Добавлен") : tr("Обновлён")}
+            >
               {date(f.sort === "addedAt" ? a.addedAt : a.updatedAt)}
             </small>
           )}
         </div>
         <Button size="small" appearance="transparent" onClick={detail}>
-          Подробнее
+          {tr("Подробнее")}
         </Button>
       </div>
     </Card>
@@ -388,17 +397,17 @@ function Gallery({ a }: { a: AddonData }) {
       {pics.length > 1 && (
         <div className="row film">
           <Tool
-            label="Назад"
+            label={tr("Назад")}
             icon={<ChevronLeft20Regular />}
             onClick={() => move(-1)}
           />
           {pics.map((p, j) => (
             <button key={p} aria-pressed={i === j} onClick={() => select(j)}>
-              <img src={p} alt={"Кадр " + (j + 1)} />
+              <img src={p} alt={tr("Кадр ") + (j + 1)} />
             </button>
           ))}
           <Tool
-            label="Вперёд"
+            label={tr("Вперёд")}
             icon={<ChevronRight20Regular />}
             onClick={() => move(1)}
           />
@@ -420,7 +429,7 @@ function Details({ a, close }: { a: AddonData; close: () => void }) {
           <DialogTitle
             action={
               <Button
-                aria-label="Закрыть"
+                aria-label={tr("Закрыть")}
                 appearance="subtle"
                 icon={<Dismiss20Regular />}
                 onClick={close}
@@ -478,15 +487,15 @@ function Library({
         <Input
           className="grow"
           contentBefore={<Search20Regular />}
-          placeholder="Поиск в моих аддонах"
+          placeholder={tr("Поиск в моих аддонах")}
           value={query}
           onChange={(_, d) => search(d.value)}
         />
       </div>
       {!library.folder ? (
         <Empty
-          title="Выберите папку игры"
-          body="Укажите папку Аллодов Онлайн, в которой находится data."
+          title={tr("Выберите папку игры")}
+          body={tr("Укажите папку Аллодов Онлайн, в которой находится data.")}
           action={
             <Button
               appearance="primary"
@@ -494,23 +503,25 @@ function Library({
               onClick={choose}
               icon={<Folder20Regular />}
             >
-              Выбрать папку
+              {tr("Выбрать папку")}
             </Button>
           }
         />
       ) : !local.length ? (
         <Empty
-          title={query ? "Аддоны не найдены" : "Нет проверенных аддонов"}
-          body={query ? "Измените запрос." : null}
+          title={
+            query ? tr("Аддоны не найдены") : tr("Нет проверенных аддонов")
+          }
+          body={query ? tr("Измените запрос.") : null}
         />
       ) : (
         <div className="libraryTable">
           <div className="libraryHead">
-            <span>Аддон</span>
-            <span>Версия</span>
-            <span>Автор</span>
-            <span>Скачивания</span>
-            <span>В каталоге</span>
+            <span>{tr("Аддон")}</span>
+            <span>{tr("Версия")}</span>
+            <span>{tr("Автор")}</span>
+            <span>{tr("Скачивания")}</span>
+            <span>{tr("В каталоге")}</span>
             <span />
           </div>
           {local.map((row) => {
@@ -522,7 +533,7 @@ function Library({
                   <span>
                     <strong title={row.name}>{row.name}</strong>
                     <span className="desc" title={a?.desc}>
-                      {a?.desc || "Локальный аддон"}
+                      {a?.desc || tr("Локальный аддон")}
                     </span>
                   </span>
                 </div>
@@ -565,6 +576,7 @@ function Empty({
   );
 }
 function App() {
+  const [locale, chooseLocale] = useState<Locale>(language);
   const journal = useJournal(),
     { record } = journal;
   const [page, navigate] = useState(1),
@@ -579,13 +591,19 @@ function App() {
     [library, save] = useState<LibraryData>({ items: [] }),
     [game, setGame] = useState("checking"),
     [warnings, warn] = useState<Record<number, string>>({});
-  const items = catalog?.items || [];
+  const items = React.useMemo(
+    () =>
+      (catalog?.items || []).map((a) =>
+        locale === "en" && a.english ? { ...a, ...a.english } : a,
+      ),
+    [catalog, locale],
+  );
   const authors = [...new Set(items.map((a) => a.author))].sort();
   const counts = new Map();
   for (const a of items)
     for (const t of a.tags) counts.set(t, (counts.get(t) || 0) + 1);
   const tags = [...counts.keys()].sort(
-    (a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, "ru"),
+    (a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, locale),
   );
   const data = filterItems(items, f);
   const set = (patch: Partial<FiltersState>) => {
@@ -608,12 +626,12 @@ function App() {
     pending(false);
     ready(!result.error);
     record(
-      "Каталог",
+      tr("Каталог"),
       result.error
-        ? "Не удалось получить и проверить каталог"
-        : "Проверен каталог №" +
+        ? tr("Не удалось получить и проверить каталог")
+        : tr("Проверен каталог №") +
             result.serial +
-            " · Подписи проверены · Аддонов " +
+            tr(" · Подписи проверены · Аддонов ") +
             result.items.length,
       !!result.error,
     );
@@ -629,17 +647,17 @@ function App() {
     }
     const msg = result.error
       ? result.code === "ENOENT"
-        ? "Папка аддонов не найдена. Выберите папку игры."
+        ? tr("Папка аддонов не найдена. Выберите папку игры.")
         : result.code === "EACCES" || result.code === "EPERM"
-          ? "Нет доступа к папке. Проверьте разрешения."
-          : "Не удалось открыть папку игры. Выберите другую."
+          ? tr("Нет доступа к папке. Проверьте разрешения.")
+          : tr("Не удалось открыть папку игры. Выберите другую.")
       : "";
     warn((old) => (msg ? { ...old, [origin]: msg } : {}));
     if (!result.error) save(result);
     if (result.error || result.folder)
       record(
-        "Папка игры",
-        result.error ? msg : "Найдено аддонов · " + result.items.length,
+        tr("Папка игры"),
+        result.error ? msg : tr("Найдено аддонов · ") + result.items.length,
         !!msg,
       );
   }
@@ -667,15 +685,15 @@ function App() {
   const blocked = game !== "closed";
   const gameMessage =
     game === "running"
-      ? "Закройте игру, чтобы обновить список аддонов."
+      ? tr("Закройте игру, чтобы обновить список аддонов.")
       : game === "checking"
-        ? "Проверяем, запущена ли игра…"
+        ? tr("Проверяем, запущена ли игра…")
         : game === "unknown"
-          ? "Не удалось проверить, запущена ли игра."
+          ? tr("Не удалось проверить, запущена ли игра.")
           : "";
   const themeButton = (
     <Tool
-      label={dark ? "Светлая тема" : "Тёмная тема"}
+      label={dark ? tr("Светлая тема") : tr("Тёмная тема")}
       icon={dark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />}
       onClick={() => {
         localStorage.setItem("theme", dark ? "light" : "dark");
@@ -684,9 +702,9 @@ function App() {
     />
   );
   const info = busy
-    ? "Загружаем каталог…"
+    ? tr("Загружаем каталог…")
     : catalog?.error
-      ? "Каталог недоступен"
+      ? tr("Каталог недоступен")
       : null;
   return (
     <FluentProvider
@@ -717,13 +735,13 @@ function App() {
                   icon={<I />}
                   onClick={() => go(i)}
                 >
-                  {label}
+                  {tr(label)}
                 </Button>
               );
             })}
           </nav>
           <div className="foot">
-            <small>Версия 0.2.0</small>
+            <small>{tr("Версия 0.2.0")}</small>
             {themeButton}
           </div>
         </aside>
@@ -738,7 +756,7 @@ function App() {
         >
           <header>
             <div>
-              <h1>{pages[page]}</h1>
+              <h1>{tr(pages[page])}</h1>
               <small
                 className={
                   "statusLine" +
@@ -752,18 +770,20 @@ function App() {
                     ? gameMessage ||
                       warnings[0] ||
                       library.folder ||
-                      "Папка игры не выбрана"
-                    : "Параметры приложения"}
+                      tr("Папка игры не выбрана")
+                    : tr("Параметры приложения")}
               </small>
             </div>
             <div className="line">
               {page === 1 && (
                 <>
                   <small>
-                    {data.length} из {items.length}
+                    {data.length}
+                    {tr(" из ")}
+                    {items.length}
                   </small>
                   <Tool
-                    label="Обновить каталог"
+                    label={tr("Обновить каталог")}
                     icon={<ArrowClockwise20Regular />}
                     disabled={busy}
                     onClick={loadCatalog}
@@ -774,12 +794,12 @@ function App() {
                   >
                     <Tab
                       value="tiles"
-                      aria-label="Плитки"
+                      aria-label={tr("Плитки")}
                       icon={<Grid20Regular />}
                     />
                     <Tab
                       value="list"
-                      aria-label="Список"
+                      aria-label={tr("Список")}
                       icon={<AppsList20Regular />}
                     />
                   </TabList>
@@ -787,7 +807,7 @@ function App() {
               )}
               {page === 0 && library.folder && (
                 <Tool
-                  label="Обновить список"
+                  label={tr("Обновить список")}
                   disabled={blocked}
                   icon={<ArrowClockwise20Regular />}
                   onClick={() => loadGame()}
@@ -803,26 +823,28 @@ function App() {
                 <Empty
                   title={
                     busy
-                      ? "Загрузка каталога"
+                      ? tr("Загрузка каталога")
                       : catalog?.error
-                        ? "Каталог не прошёл проверку"
+                        ? tr("Каталог не прошёл проверку")
                         : items.length
-                          ? "Ничего не найдено"
-                          : "В каталоге пока нет аддонов"
+                          ? tr("Ничего не найдено")
+                          : tr("В каталоге пока нет аддонов")
                   }
                   body={
                     busy
-                      ? "Получаем данные из Registry."
+                      ? tr("Получаем данные из Registry.")
                       : catalog?.error
-                        ? "Проверьте подключение и обновите каталог."
+                        ? tr("Проверьте подключение и обновите каталог.")
                         : items.length
-                          ? "Попробуйте изменить запрос или сбросить фильтры."
+                          ? tr(
+                              "Попробуйте изменить запрос или сбросить фильтры.",
+                            )
                           : null
                   }
                   action={
                     items.length ? (
                       <Button onClick={() => set(defaults)}>
-                        Сбросить фильтры
+                        {tr("Сбросить фильтры")}
                       </Button>
                     ) : null
                   }
@@ -836,7 +858,9 @@ function App() {
               )}
               {limit < data.length && (
                 <div className="empty">
-                  <Button onClick={() => more(limit + 24)}>Показать ещё</Button>
+                  <Button onClick={() => more(limit + 24)}>
+                    {tr("Показать ещё")}
+                  </Button>
                 </div>
               )}
             </>
@@ -847,17 +871,19 @@ function App() {
                 title={
                   blocked
                     ? game === "running"
-                      ? "Игра запущена"
-                      : "Проверка состояния игры"
+                      ? tr("Игра запущена")
+                      : tr("Проверка состояния игры")
                     : busy
-                      ? "Проверяем каталог…"
-                      : "Каталог недоступен"
+                      ? tr("Проверяем каталог…")
+                      : tr("Каталог недоступен")
                 }
                 body={
                   blocked
-                    ? "Список обновится автоматически, когда игра будет закрыта."
+                    ? tr(
+                        "Список обновится автоматически, когда игра будет закрыта.",
+                      )
                     : catalog?.error
-                      ? "Обновите каталог, чтобы проверить аддоны."
+                      ? tr("Обновите каталог, чтобы проверить аддоны.")
                       : null
                 }
               />
@@ -868,12 +894,32 @@ function App() {
             ))}
           {page === 2 && (
             <section className="settings stack">
+              <Card className="localePanel">
+                <h2>
+                  <LocalLanguage24Regular />
+                  <label htmlFor="locale">{tr("Язык приложения")}</label>
+                </h2>
+                <Select
+                  id="locale"
+                  value={locale}
+                  onChange={(_, data) => {
+                    const next = data.value === "en" ? "en" : "ru";
+                    switchLanguage(next);
+                    chooseLocale(next);
+                    filter((prev) => ({ ...prev, selected: [] }));
+                    warn({});
+                  }}
+                >
+                  <option value="ru">Русский</option>
+                  <option value="en">English</option>
+                </Select>
+              </Card>
               <Card className="folderPanel">
                 <Folder20Regular />
                 <div className="folderText">
-                  <h2>Папка игры</h2>
+                  <h2>{tr("Папка игры")}</h2>
                   <p title={library.folder}>
-                    {library.folder || "Папка не выбрана"}
+                    {library.folder || tr("Папка не выбрана")}
                   </p>
                   <small
                     role="status"
@@ -881,11 +927,13 @@ function App() {
                   >
                     {gameMessage ||
                       warnings[2] ||
-                      "Выберите папку, в которой установлены Аллоды Онлайн."}
+                      tr(
+                        "Выберите папку, в которой установлены Аллоды Онлайн.",
+                      )}
                   </small>
                 </div>
                 <Button disabled={blocked} onClick={choose}>
-                  Выбрать папку
+                  {tr("Выбрать папку")}
                 </Button>
               </Card>
               <CacheSettings loading={busy} />
