@@ -28,7 +28,7 @@ async function prompt(label) {
           else resolve(value);
         } else if (key?.name === "backspace")
           value = Array.from(value).slice(0, -1).join("");
-        else if (text && !key?.ctrl && !key?.meta && !/[\x00-\x1f]/.test(text))
+        else if (text && !key?.ctrl && !key?.meta && !/\p{Cc}/u.test(text))
           value += text;
       }
       input.on("keypress", keypress);
@@ -56,11 +56,12 @@ function sign(key, bytes, version) {
 }
 async function main() {
   const [mode, file] = process.argv.slice(2);
-  if (!file || !["generate", "public", "sign"].includes(mode))
+  const ci = mode === "sign-ci";
+  if (!ci && (!file || !["generate", "public", "sign"].includes(mode)))
     throw Error(
       "Usage: node tools/release.cjs generate|public|sign PRIVATE_KEY_PATH",
     );
-  const privatePath = path.resolve(file);
+  const privatePath = ci ? "" : path.resolve(file);
   const pinned = fs.readFileSync(pin, "utf8").trim();
   if (mode === "generate") {
     if (pinned) throw Error("A public key is already configured.");
@@ -98,10 +99,15 @@ async function main() {
     console.log("Encrypted private key:", privatePath, "\nPublic key:", pin);
     return;
   }
-  const privateKey = crypto.createPrivateKey({
-    key: fs.readFileSync(privatePath),
-    passphrase: await prompt("Passphrase:"),
-  });
+  const pem = ci
+    ? process.env.MANAGER_SIGNING_KEY
+    : fs.readFileSync(privatePath, "utf8");
+  const passphrase = ci
+    ? process.env.MANAGER_SIGNING_PASSPHRASE
+    : await prompt("Passphrase:");
+  if (!pem?.startsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----") || !passphrase)
+    throw Error("Provide the encrypted Manager key and its passphrase.");
+  const privateKey = crypto.createPrivateKey({ key: pem, passphrase });
   const derived = publicKey(privateKey);
   if (pinned && pinned !== derived)
     throw Error("The private key does not match trust/manager.pub.");
@@ -113,18 +119,27 @@ async function main() {
   if (!pinned) throw Error("Configure the public key before building.");
   if (
     !/^\d+\.\d+\.\d+$/.test(version) ||
+    require("../package-lock.json").packages[""].version !== version ||
+    !fs
+      .readFileSync(path.join(root, "src-tauri/Cargo.lock"), "utf8")
+      .replaceAll("\r\n", "\n")
+      .includes('name = "aoa-manager"\nversion = "' + version + '"') ||
     require("../src-tauri/tauri.conf.json").version !== version ||
     !fs
       .readFileSync(path.join(root, "src-tauri/Cargo.toml"), "utf8")
       .split("[build-dependencies]")[0]
       .includes('version="' + version + '"')
   )
-    throw Error("Check the three release versions.");
+    throw Error("Check the release version and lock files.");
   const out = path.join(root, "dist", "release", "v" + version);
   const bytes = fs.readFileSync(
     path.join(root, "dist", "tauri", "Allods Open Addons.exe"),
   );
-  if (bytes.toString("ascii", 0, 2) !== "MZ")
+  if (
+    bytes.length > 128 * 1024 * 1024 ||
+    bytes[0] !== 0x4d ||
+    bytes[1] !== 0x5a
+  )
     throw Error("Expected a Windows executable.");
   const metadata = sign(privateKey, bytes, version);
   fs.mkdirSync(out, { recursive: true });

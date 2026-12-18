@@ -1,121 +1,86 @@
 # Allods Open Addons Manager
 
-Локальная версия 0.2.0 для Windows x64. Приложение использует Rust, Tauri 2 и системный WebView2.
-Интерфейс написан на TypeScript, React и Fluent UI 2.
+Manager is a portable application for Allods Online on Windows 10 and later
+(x64). It shows the [addon catalog](https://github.com/Allods-Open-Addons/registry)
+and can update installed addons.
 
-## Структура проекта
+## Start Manager
 
-| Папка | Содержимое |
-| --- | --- |
-| `src/` | Интерфейс React, стили и связь с Tauri |
-| `src-tauri/` | Код Rust и настройки приложения для Windows |
-| `tools/` | Сборка, упаковка и подпись обновлений |
-| `tests/` | Тесты интерфейса и образцы подписанных данных |
-| `tests/demo/` | Генератор демонстрационного каталога |
-| `tests/load/` | Сценарий нагрузочного теста, измерения и отчёт |
-| `trust/` | Публичные данные для проверки Registry и обновлений Manager |
-| `docs/` | Инструкции по выпуску обновлений |
+1. Install Microsoft Edge WebView2 Runtime if it is missing.
+2. Download `manager-windows-x64.exe` from
+   [Releases](https://github.com/Allods-Open-Addons/manager/releases).
+   If no release is available, [build Manager](docs/development.md).
+3. Put the executable in a folder where you can write files. Keep it in
+   that folder if you use a shortcut or start Manager when you sign in.
+4. Close the game. Start Manager.
+5. Open **Settings**. Select **Choose folder**. Select the game folder
+   that contains the `data` folder.
+6. Open **My addons**.
 
-Сборка создаёт файлы в `dist/`. Рабочая версия находится в `dist/tauri/`, демо — в `dist/demo/`.
-При очистке папки сборки сначала сохраните копии из `backups/`, если запускали приложение из этой папки.
+Manager scans `data/Mods/Addons` only when the game is closed. If Manager
+cannot determine the state of the game, it stops the scan. The list
+refreshes after you close the game.
 
-## Запуск без установки
+## Find an addon
 
-Приложение можно запускать из любой папки. Рабочий профиль текущего пользователя Windows находится в `%LOCALAPPDATA%\Allods Open Addons`. Перемещение или замена EXE не меняет профиль. На другом компьютере или в другой учётной записи Windows будет собственный профиль. Для обновления приложения нужна запись в папку EXE.
+Open **Catalog**. Enter a name or select an author or tags. You can sort
+the results by popularity, update date, or date of entry in the catalog.
+Open a card to see the description and images.
 
-- `settings.json` содержит язык, тему, масштаб, путь к игре и лимит кеша.
-- `registry\trusted.json` хранит номер и хеш принятого каталога, версию и хеш доверенного корневого файла. При сбросе настроек сохраните этот файл.
-- `cache\resources.sqlite` содержит ресурсы и служебные данные кеша.
-- Последние 500 событий находятся в профиле WebView2. Выгрузить их можно через «Настройки» → «Системное».
+Manager verifies the catalog before it shows the entries. Download counts
+come from a separate file. Manager keeps the counts for 24 hours. If the
+file is unavailable, Manager uses the last counts that it has. A dash
+means that no count is available.
 
-При первом запуске Manager переносит прежние настройки из WebView2 и SQLite. Он читает старую базу `manager.sqlite` без записи. Удалять прежние файлы для перехода не требуется. При ошибке чтения JSON приложение сохраняет исходный файл. Закройте приложение перед ручным редактированием. У Demo и нагрузочного теста отдельные профили.
+An empty catalog can mean that the registry has no published addons.
+**My addons** shows only installed packages that match a verified release.
+Manager checks the manifest, file list, and SHA-256 hashes. It also checks
+approved previous releases. It excludes revoked packages and modified
+files. Manager can read a folder or a `.pak` file.
 
-## Запуск
+## Update installed addons
 
-После сборки откройте `dist\tauri\Allods Open Addons.exe`. На компьютере нужен Microsoft Edge WebView2 Runtime.
-Node.js нужен только при разработке. Приложение пока без установщика и подписи Windows.
+Open **Settings** and turn on **Update addons automatically**. This option
+is off by default. Manager checks for updates when you enable the option,
+start Manager, close the game, select a game folder, or refresh the list.
+It also checks every six hours while it is open.
 
-Закройте игру. В разделе «Настройки» нажмите «Выбрать папку» и укажите папку игры, например
-`D:\VK Play\Аллоды Онлайн`. В этом же разделе можно выгрузить логи в TXT.
+Manager updates one addon at a time. It keeps the installation format.
+Before replacement, it copies the installed addon and its existing
+configuration folders to `backups` next to the executable. The manifest
+specifies the configuration folders. Each copy has a `backup.json` file
+with the old version, new version, and list of saved folders.
 
-В «Моих аддонах» видны только аддоны с манифестом, чей полный состав файлов и SHA-256 совпадают
-с действующим каталогом Registry или с одобренной историей релизов. Отозванные версии исключены.
-Manager читает файлы внутри .pak без распаковки на диск. При запущенном AOgame.exe или неизвестном
-состоянии процесса сканирование заблокировано. После закрытия игры список обновляется автоматически.
+If the copy fails, Manager does not replace the addon. This version does
+not install new addons or restore copies from the user interface.
 
-## Автозапуск и обновление аддонов
+## Update Manager
 
-В разделе «Настройки» → «Системное» доступны два независимых переключателя. Оба изначально выключены. Демо имитирует их действие без изменения автозапуска Windows и файлов игры.
+In **Settings**, go to **System**. Select **Check for updates**.
+If an update is available, select **Update app**. Restart Manager after
+the update. Manager keeps the same executable path and saves the previous
+version next to the executable. A local build with no public update key
+cannot verify an update. See [Manager releases](docs/updates.md).
 
-- «Запускать при входе в Windows» регистрирует текущий EXE для текущей учётной записи Windows. Если вы перенесли или переименовали EXE, включите автозапуск заново в новой копии.
-- «Автоматически обновлять аддоны» запускает проверку при включении, старте Manager, после закрытия игры, при смене папки и каждые шесть часов, пока Manager открыт. Обновление списка вручную также проверяет установленные версии. После закрытия Manager фоновая служба не остаётся.
+## Settings and logs
 
-Manager обновляет только уже установленные аддоны, которые удалось однозначно сопоставить с проверенной историей Registry. Программа проверяет SHA-256 пакета и каждого файла, пропускает изменённые аддоны и не меняет формат установки. Переход с папки на .pak и обратно автоматически не выполняется. Состояние игры должно быть определено как «закрыта».
+- Select a language and an interface scale in **Settings**.
+- Set the cache limit in MB or GB. You can clear the cache.
+- To start Manager at sign-in, enable **Start when I sign in to Windows**.
+  If you move the executable, enable this option again at its new location.
+- To save a text file with recent events, select **Export app logs**.
+  Review the file before you share it.
 
-Перед заменой Manager сохраняет прежнюю версию и существующие папки из поля configs манифеста в отдельном подкаталоге backups рядом с EXE. Файл backup.json содержит обе версии и список сохранённых папок. Если копирование невозможно, замена отменяется. Установки новых аддонов и автоматического восстановления через интерфейс пока нет.
+Manager stores data for the current Windows account in
+`%LOCALAPPDATA%\Allods Open Addons`. The folder contains `settings.json`,
+`registry/trusted.json`, and `cache/resources.sqlite`. Keep
+`registry/trusted.json` when you reset preferences. Manager uses this
+file to reject older catalog revisions. WebView2 keeps up to 500 log
+events. Keep the `backups` folder when you move or remove Manager.
 
-[Обновление Manager для Windows x64](docs/updates.md)
+## Development
 
-## Загрузка каталога
+See the [build and test instructions](docs/development.md).
+To add an addon, follow the [Registry instructions](https://github.com/Allods-Open-Addons/registry#readme).
 
-Manager получает метаданные, проверяет подписи и загружает индекс. Поиск и фильтры работают по всему проверенному индексу. При прокрутке интерфейс добавляет карточки группами по 24. Обложки и иконки загружаются в пределах 450 пикселей от окна просмотра. Для проверки установленных версий Manager дополнительно получает ресурсы аддонов, имена которых есть в папке игры. Откройте описание из каталога или нажмите на строку в «Моих аддонах».
-
-## Кеш
-
-В разделе «Настройки» введите целое число больше нуля, выберите МБ или ГБ и нажмите «Сохранить».
-Исходный лимит составляет 250 МБ. При его уменьшении Manager удаляет сначала те данные, которые
-дольше всего не использовались. Кнопка «Очистить кеш» сохраняет заданный лимит, путь к игре и журнал.
-
-Manager хранит подписанные ресурсы аддонов в `%LOCALAPPDATA%\Allods Open Addons\cache\resources.sqlite`.
-В показанный объём входят файлы ресурсов без служебных страниц SQLite. 1 МБ равен 1 048 576 байтам.
-При чтении Manager проверяет SHA-256 по подписанному каталогу. При очистке файлы игры не затрагиваются.
-Изображения поступают в WebView2 по локальным адресам. Registry пока объединяет изображения и документацию
-одного аддона в один файл. При отсутствии записи Manager повторно загружает весь файл этого аддона.
-Файл больше лимита используется без сохранения на диске.
-
-## Сборка и проверка
-
-Для сборки на Windows x64 установите Rust stable с инструментами MSVC, Visual Studio Build Tools
-с компонентами C++ и Windows SDK, CMake, Node.js с npm и WebView2.
-Выполните в PowerShell из корня репозитория
-
-```powershell
-npm ci
-npm test
-npm run pack
-```
-
-- `npm start` собирает интерфейс и запускает приложение.
-- `npm run build` проверяет типы и собирает интерфейс в `dist/ui`.
-- `npm test` запускает тесты интерфейса и Rust. Для проверки подписей используются локальные образцы.
-- `npm run smoke` собирает Windows-приложение и запускает скрытое окно. Проверка требует доступа к GitHub Releases.
-- `cargo test --release --manifest-path src-tauri/Cargo.toml compare_scanners -- --ignored --nocapture` сравнивает один и два потока на 400 временных архивах с имитацией закрытой игры.
-
-## Устройство приложения
-
-- `src-tauri/src/trust.rs` проверяет цепочку TUF от встроенного `trust/1.root.json`.
-- `catalog.rs` загружает данные одного выпуска GitHub Releases. Tokio совмещает до трёх загрузок ресурсов аддонов.
-  Проверка хешей и разбор ресурсов выполняются в фоновых задачах. Каталог заменяется после проверки всего выпуска.
-- `library.rs` опрашивает Windows API и проверяет аддоны в отдельном пуле Rayon до двух потоков.
-  Внутри одного архива файлы обрабатываются последовательно. При смене каталога результат сканирования
-  отбрасывается и проверка повторяется.
-## Язык и макет
-
-Параметр «Масштаб интерфейса» меняет размер текста, кнопок и изображений во всём приложении. Выберите от 80% до 150%. Для возврата к исходному размеру выберите 100%. Приложение сохраняет выбор при перезапуске.
-
-В настройках выберите русский или английский язык. Выбор сохраняется на этом компьютере. Если перевода описания нет, программа показывает русский текст.
-
-Для сборки макета на Windows нужны PowerShell 7, локальные PNG в `../Addons/*/release/promo` (минимум 25) и иконки в `../Addons`. Запустите `npm run demo`. Откройте `dist/demo/AOA-Demo.exe`. Храните папку `data` рядом с программой. Данные локальные и предназначены для проверки интерфейса. Макет использует отдельный профиль и не сканирует папку игры.
-
-Для измерений закройте предыдущее окно теста. Выполните команды по очереди из корня проекта.
-
-```powershell
-pwsh -NoProfile -File tests/load/measure.ps1 cached
-node tests/demo/demo.cjs --full
-pwsh -NoProfile -File tests/load/measure.ps1 full-cache
-node tests/load/report.cjs
-```
-
-Тест использует отдельный профиль, который сохраняет кеш между запусками. Оставьте окно открытым. Тест загружает 400 карточек, проверяет загрузку обложек, дважды открывает 20 галерей и сворачивает окно на 20 секунд. Вариант full-cache использует пять повторяющихся исходных PNG. Время загрузки не включает сеть и проверку подписей Registry.
-
-В `dist/load` сохраняются события TXT, измерения CSV и сводка `report-cache.html`. Поле ws показывает сумму WorkingSetPrivate процесса и его дочерних процессов WebView2 в байтах. Поле root показывает долю основного процесса в байтах. Поле commit показывает сумму PrivateBytes. Выборочные замеры могут пропустить короткие пики.
+[MIT license](LICENSE)
