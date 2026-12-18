@@ -123,7 +123,6 @@ header {
 main {
   margin-left: var(--nav);
   padding: 32px clamp(20px, 3vw, 54px);
-  max-width: 1740px;
 }
 h1 {
   font-size: 30px;
@@ -488,7 +487,7 @@ main {
   grid-template-columns: minmax(0, 1fr) 116px 146px 200px;
 }
 .tools.libraryTools {
-  grid-template-columns: minmax(0, 1fr) 180px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .tools .grow {
   min-width: 0;
@@ -578,7 +577,8 @@ main {
   z-index: 10;
 }
 .fui-DialogSurface.wide {
-  max-width: min(790px, 94vw);
+  width: min(790px, 94vw);
+  max-width: 94vw;
 }
 .hero {
   width: 100%;
@@ -1206,5 +1206,107 @@ img.artwork.failed {
   img.artwork.loaded,
   .progressTrack::before {
     animation: none;
+  }
+}
+
+/* Size the list by the available content width, independently of sidebar and DPI. */
+.libraryHead[aria-hidden="true"] {
+  display: none;
+}
+.detailText {
+  min-width: 0;
+}
+@container (min-width: 1500px) {
+  .tools:not(.libraryTools) {
+    grid-template-columns: minmax(0, 1fr) 140px 200px 224px;
+    gap: 12px;
+  }
+  .tools.libraryTools {
+    max-width: 800px;
+  }
+  .app .settings {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    max-width: 2100px;
+    align-items: start;
+  }
+  .settings .localePanel,
+  .settings .folderPanel {
+    grid-column: 1;
+  }
+  .settings .cachePanel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .settings .exportLogs {
+    grid-column: 1;
+  }
+  .catalogList {
+    grid-template-columns: repeat(auto-fill, minmax(860px, 1fr));
+  }
+}
+@container (min-width: 1900px) {
+  .libraryTable {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+  }
+  .libraryTable .libraryHead:nth-child(2) {
+    display: grid;
+  }
+  .libraryTable .libraryHead {
+    border-radius: 12px 12px 0 0;
+  }
+  .libraryTable .libraryHead,
+  .app .entry.library {
+    border-inline: 1px solid var(--line);
+  }
+  .app .entry.library {
+    background: var(--surface);
+  }
+  .app .entry.library:hover {
+    background: var(--soft);
+  }
+}
+@container (min-width: 2870px) {
+  .libraryTable {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .libraryTable .libraryHead:nth-child(3) {
+    display: grid;
+  }
+}
+@container (min-width: 3840px) {
+  .libraryTable {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .libraryTable .libraryHead:nth-child(4) {
+    display: grid;
+  }
+}
+@media (min-width: 1600px) {
+  .fui-DialogSurface.wide {
+    width: clamp(1250px, 78vw, 1660px);
+  }
+  .detailLayout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+  }
+  .detailMedia {
+    position: sticky;
+    top: 0;
+  }
+  .detailText {
+    max-height: 66vh;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    padding-right: 12px;
+  }
+  .detailLayout .hero {
+    height: min(45vh, 440px);
+    max-height: 45vh;
   }
 }

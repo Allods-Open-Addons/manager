@@ -541,20 +541,24 @@ function Details({ a, close }: { a: AddonData; close: () => void }) {
             </span>
           </DialogTitle>
           <DialogContent>
-            <div className="stack">
-              <div className="row">
-                <small>
-                  {a.author} · v{a.v}
-                </small>
-                <Mark a={a} />
+            <div className="stack detailLayout">
+              <div className="stack detailMedia">
+                <div className="row">
+                  <small>
+                    {a.author} · v{a.v}
+                  </small>
+                  <Mark a={a} />
+                </div>
+                <Gallery a={a} />
+                <div className="line">
+                  {a.tags.map((t) => (
+                    <Tag key={t} t={t} detail />
+                  ))}
+                </div>
               </div>
-              <Gallery a={a} />
-              <div className="line">
-                {a.tags.map((t) => (
-                  <Tag key={t} t={t} detail />
-                ))}
+              <div className="detailText">
+                <Description key={a.i} a={a} />
               </div>
-              <Description key={a.i} a={a} />
             </div>
           </DialogContent>
         </DialogBody>
@@ -616,14 +620,23 @@ function Library({
         />
       ) : (
         <div className="libraryTable">
-          <div className="libraryHead">
-            <span>{tr("Аддон")}</span>
-            <span>{tr("Версия")}</span>
-            <span>{tr("Автор")}</span>
-            <span>{tr("Скачивания")}</span>
-            <span>{tr("В каталоге")}</span>
-            <span />
-          </div>
+          {[0, 1, 2, 3].map((column) => (
+            <div
+              className="libraryHead"
+              style={
+                column >= local.length ? { visibility: "hidden" } : undefined
+              }
+              key={column}
+              aria-hidden={column !== 0}
+            >
+              <span>{tr("Аддон")}</span>
+              <span>{tr("Версия")}</span>
+              <span>{tr("Автор")}</span>
+              <span>{tr("Скачивания")}</span>
+              <span>{tr("В каталоге")}</span>
+              <span />
+            </div>
+          ))}
           {local.map((row) => {
             const a = items.find((item) => item.i === row.id);
             return (
@@ -978,7 +991,7 @@ function App() {
                   }
                 />
               ) : (
-                <div className={tiles ? "grid" : "stack"}>
+                <div className={tiles ? "grid" : "stack catalogList"}>
                   {data.slice(0, limit).map((a) => (
                     <Addon key={a.i} a={a} tile={tiles} />
                   ))}
