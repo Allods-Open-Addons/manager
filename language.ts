@@ -17,6 +17,8 @@ const en: Record<string, string> = {
   "Мои аддоны": "My addons",
   Каталог: "Catalog",
   Настройки: "Settings",
+  "Масштаб интерфейса": "Interface scale",
+  "Не удалось изменить масштаб.": "Could not change the scale.",
   "Язык приложения": "App language",
   Новинка: "New",
   Обновлено: "Updated",

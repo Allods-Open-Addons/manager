@@ -21,6 +21,16 @@ struct Runtime {
 }
 type Shared = Arc<Runtime>;
 
+#[tauri::command]
+fn set_ui_scale(window: tauri::WebviewWindow, percent: u16) -> Result<(), String> {
+    if !(80..=150).contains(&percent) {
+        return Err("Invalid scale".into());
+    }
+    window
+        .set_zoom(f64::from(percent) / 100.0)
+        .map_err(|e| e.to_string())
+}
+
 fn smoke() -> bool {
     std::env::args().any(|a| a == "--smoke")
 }
@@ -261,6 +271,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_ui_scale,
             cache::cache_settings,
             game_state,
             catalog,

@@ -1,4 +1,5 @@
 import { switchLanguage, type Locale } from "./language";
+import { ScaleSettings, restoreScale } from "./ScaleSettings";
 import { LocalLanguage24Regular } from "@fluentui/react-icons";
 import { tr, language } from "./language";
 import { CacheSettings } from "./CacheSettings";
@@ -1051,6 +1052,7 @@ function App() {
                   <option value="en">English</option>
                 </Select>
               </Card>
+              <ScaleSettings />
               {!catalog?.demo && (
                 <Card className="folderPanel">
                   <Folder20Regular />
@@ -1085,4 +1087,6 @@ function App() {
     </FluentProvider>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+void restoreScale().then(() =>
+  createRoot(document.getElementById("root")!).render(<App />),
+);

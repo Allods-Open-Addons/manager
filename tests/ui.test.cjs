@@ -116,6 +116,14 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   const exportButton = await element(".exportLogs button");
   assert.equal(exportButton.textContent, "Выгрузить логи приложения");
   assert.equal(w.document.querySelector(".journal,.logPanel"), null);
+  const scale = await element("select#ui-scale");
+  assert.equal(scale.value, "100");
+  scale.value = "125";
+  scale.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await delay(40);
+  assert.equal(saved.command, "set_ui_scale");
+  assert.equal(saved.args.percent, 125);
+  assert.equal(w.localStorage.getItem("uiScale"), "125");
   const locale = await element("select#locale");
   locale.value = "en";
   locale.dispatchEvent(new w.Event("change", { bubbles: true }));
@@ -123,6 +131,11 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   assert.equal(w.document.documentElement.lang, "en");
   assert.equal(w.localStorage.getItem("language"), "en");
   assert.equal(buttons[1].textContent, "Catalog");
+  assert.equal(
+    w.document.querySelector('label[for="ui-scale"]').textContent,
+    "Interface scale",
+  );
+  assert.equal(scale.value, "125");
   assert.equal(exportButton.textContent, "Export app logs");
   assert.equal(w.document.querySelector(".cacheTitle h2").textContent, "Cache");
   locale.value = "ru";
