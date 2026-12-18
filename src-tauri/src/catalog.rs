@@ -420,8 +420,7 @@ pub async fn refresh(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
         root_version: roots,
         root_digest: hash(&fs::read(stage.path().join(format!("{roots}.root.json")))?),
     };
-    tokio::task::spawn_blocking(move || store::set("accepted", &serde_json::to_vec(&accepted)?))
-        .await??;
+    tokio::task::spawn_blocking(move || store::accept(&accepted)).await??;
     let mut response = json!({"serial":serial});
     response["items"] = V::Array(items);
     Ok((response, inventory))

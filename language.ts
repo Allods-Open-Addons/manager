@@ -3,11 +3,12 @@ export let language: Locale =
   localStorage.getItem("language") === "en" ? "en" : "ru";
 document.documentElement.lang = language;
 export function switchLanguage(next: Locale) {
-  localStorage.setItem("language", next);
   document.documentElement.lang = next;
   language = next;
 }
 const en: Record<string, string> = {
+  "Настройки недоступны. Проверьте файл settings.json.":
+    "Settings unavailable. Check settings.json.",
   "Получаем актуальный каталог…": "Fetching the latest catalog…",
   "Проверяем подлинность каталога…": "Verifying catalog authenticity…",
   "Загружаем список аддонов…": "Loading addons…",

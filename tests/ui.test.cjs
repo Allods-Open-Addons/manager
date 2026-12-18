@@ -102,7 +102,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     ["Мои аддоны", "Каталог", "Настройки"],
   );
   w.manager.select = async () => ({ error: true, code: "ENOENT" });
-  let saved;
+  let saved, preferences;
   let cache = { limit: { amount: 250, unit: "MB" }, used: 2 * 1024 * 1024 };
   w.__TAURI_INTERNALS__ = {
     invoke: async (command, args) => {
@@ -111,6 +111,10 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
           status: args.install ? "simulated" : "available",
           version: "0.3.0",
         };
+      if (command === "interface_settings") {
+        preferences = args.defaults;
+        return preferences;
+      }
       if (command === "cache_settings") {
         if (args.limit) cache.limit = args.limit;
         if (args.clear) cache.used = 0;
@@ -137,13 +141,13 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   await delay(40);
   assert.equal(saved.command, "set_ui_scale");
   assert.equal(saved.args.percent, 125);
-  assert.equal(w.localStorage.getItem("uiScale"), "125");
+  assert.equal(preferences.scale, 125);
   const locale = await element("select#locale");
   locale.value = "en";
   locale.dispatchEvent(new w.Event("change", { bubbles: true }));
   await delay(50);
   assert.equal(w.document.documentElement.lang, "en");
-  assert.equal(w.localStorage.getItem("language"), "en");
+  assert.equal(preferences.language, "en");
   assert.equal(buttons[1].textContent, "Catalog");
   assert.equal(
     w.document.querySelector('label[for="ui-scale"]').textContent,
@@ -155,7 +159,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   locale.value = "ru";
   locale.dispatchEvent(new w.Event("change", { bubbles: true }));
   await delay(50);
-  assert.equal(w.localStorage.getItem("language"), "ru");
+  assert.equal(preferences.language, "ru");
   const input = await element("#cache-limit:enabled");
   const unit = await element(".cacheControls select");
   const save = await element(".cacheControls button[type=submit]");

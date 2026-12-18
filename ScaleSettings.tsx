@@ -4,8 +4,7 @@ import { Select } from "@fluentui/react-components";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "./language";
 
-const levels = [80, 90, 100, 110, 125, 150];
-const key = "uiScale";
+import { preferences, savePreferences, scales as levels } from "./preferences";
 let current = 100;
 
 async function apply(percent: number) {
@@ -17,7 +16,7 @@ async function apply(percent: number) {
 }
 
 export async function restoreScale() {
-  const saved = Number(localStorage.getItem(key));
+  const saved = preferences.scale;
   try {
     await apply(levels.includes(saved) ? saved : 100);
   } catch {
@@ -35,7 +34,7 @@ export function ScaleSettings() {
     try {
       await apply(percent);
       setValue(percent);
-      localStorage.setItem(key, String(percent));
+      savePreferences({ scale: percent });
     } catch {
       setFailed(true);
     } finally {

@@ -1,3 +1,9 @@
+import {
+  preferences,
+  savePreferences,
+  restorePreferences,
+  settingsError,
+} from "./preferences";
 import { switchLanguage, type Locale } from "./language";
 import { ScaleSettings, restoreScale } from "./ScaleSettings";
 import { useUpdates } from "./Updates";
@@ -695,11 +701,17 @@ function Empty({
   );
 }
 function App() {
+  const [storageError, setStorageError] = useState(settingsError);
+  useEffect(() => {
+    const refresh = () => setStorageError(settingsError);
+    window.addEventListener("settings-written", refresh);
+    return () => window.removeEventListener("settings-written", refresh);
+  }, []);
   const [locale, chooseLocale] = useState<Locale>(language);
   const journal = useJournal(),
     { record } = journal;
   const [page, navigate] = useState(1),
-    [dark, theme] = useState(localStorage.getItem("theme") === "dark"),
+    [dark, theme] = useState(preferences.theme === "dark"),
     [tiles, layout] = useState(true);
   const [f, filter] = useState(defaults),
     [query, search] = useState(""),
@@ -826,7 +838,7 @@ function App() {
       label={dark ? tr("Светлая тема") : tr("Тёмная тема")}
       icon={dark ? <WeatherSunny20Regular /> : <WeatherMoon20Regular />}
       onClick={() => {
-        localStorage.setItem("theme", dark ? "light" : "dark");
+        savePreferences({ theme: dark ? "light" : "dark" });
         theme(!dark);
       }}
     />
@@ -1040,6 +1052,7 @@ function App() {
                     onChange={(_, data) => {
                       const next = data.value === "en" ? "en" : "ru";
                       switchLanguage(next);
+                      savePreferences({ language: next });
                       chooseLocale(next);
                       filter((prev) => ({ ...prev, selected: [] }));
                       warn({});
@@ -1050,6 +1063,11 @@ function App() {
                   </Select>
                 </div>
                 <ScaleSettings />
+                {storageError && (
+                  <small className="folderError" role="alert">
+                    {tr("Настройки недоступны. Проверьте файл settings.json.")}
+                  </small>
+                )}
               </Card>
               <CacheSettings loading={busy} />
               <Card className="systemPanel">
@@ -1092,6 +1110,6 @@ function App() {
     </FluentProvider>
   );
 }
-void restoreScale().then(() =>
-  createRoot(document.getElementById("root")!).render(<App />),
-);
+void restorePreferences()
+  .then(restoreScale)
+  .then(() => createRoot(document.getElementById("root")!).render(<App />));

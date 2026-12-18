@@ -17,7 +17,7 @@ pub enum Unit {
     GB,
 }
 impl Limit {
-    fn bytes(self) -> Result<i64> {
+    pub(crate) fn bytes(self) -> Result<i64> {
         let multiplier = match self.unit {
             Unit::MB => MB,
             Unit::GB => 1024 * MB,
@@ -136,12 +136,34 @@ impl Cache {
     }
 }
 
+pub fn current_limit() -> Result<Limit> {
+    Ok(Cache::open()?.status()?.limit)
+}
+pub fn restore_limit(limit: Limit) -> Result<()> {
+    Cache::open()?.update(Some(limit), false)?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cache_settings(limit: Option<Limit>, clear: bool) -> Result<Status, String> {
-    tauri::async_runtime::spawn_blocking(move || Cache::open()?.update(limit, clear))
-        .await
-        .map_err(|_| "Unavailable")?
-        .map_err(|_| "Cache unavailable".into())
+    tauri::async_runtime::spawn_blocking(move || -> Result<Status> {
+        static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = GATE.lock().unwrap();
+        let db = Cache::open()?;
+        if let Some(new) = limit {
+            let old = db.status()?.limit;
+            store::save_limit(new)?;
+            if let Err(e) = db.update(limit, clear) {
+                store::save_limit(old)?;
+                return Err(e);
+            }
+            return db.status();
+        }
+        db.update(None, clear)
+    })
+    .await
+    .map_err(|_| "Unavailable")?
+    .map_err(|_| "Cache unavailable".into())
 }
 
 #[cfg(test)]

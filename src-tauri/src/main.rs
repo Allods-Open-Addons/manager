@@ -174,7 +174,7 @@ async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
             library::scan(folder.clone(), &versions, library::state)
         })?;
         if choose {
-            store::set("folder", &serde_json::to_vec(&result["folder"])?)?;
+            store::save_folder(serde_json::from_value(result["folder"].clone())?)?;
         }
         Ok(result)
     })
@@ -273,6 +273,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             update::manager_update,
+            store::interface_settings,
             set_ui_scale,
             cache::cache_settings,
             game_state,
