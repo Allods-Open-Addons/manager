@@ -1074,3 +1074,30 @@ header > .line > small {
 body {
   overflow-y: scroll;
 }
+
+.cacheTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 24px;
+}
+.cacheTitle span {
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+.cacheControls {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 96px 100px 78px 108px minmax(0, 1fr) 154px;
+  gap: 8px;
+}
+.cacheControls > * {
+  min-width: 0;
+}
+.cacheControls > button:last-child {
+  grid-column: 6;
+}
+.cachePanel small {
+  height: 20px;
+  line-height: 20px;
+}

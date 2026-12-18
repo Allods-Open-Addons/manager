@@ -1,3 +1,4 @@
+import { CacheSettings } from "./CacheSettings";
 import {
   ready,
   type AddonData,
@@ -99,7 +100,7 @@ function Icon({
 }) {
   const I = Box24Regular;
   if (a.icon256x256 && !large)
-    return <img alt="" className="art" src={a.icon256x256} />;
+    return <img loading="lazy" alt="" className="art" src={a.icon256x256} />;
   return (
     <span
       className={large ? "poster" : "art"}
@@ -887,6 +888,7 @@ function App() {
                   Выбрать папку
                 </Button>
               </Card>
+              <CacheSettings loading={busy} />
               <ExportLogs journal={journal} />
             </section>
           )}

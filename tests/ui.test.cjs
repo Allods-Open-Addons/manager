@@ -96,21 +96,56 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     ["Мои аддоны", "Каталог", "Настройки"],
   );
   w.manager.select = async () => ({ error: true, code: "ENOENT" });
-  buttons[2].click();
-  const exportButton = await element(".exportLogs button");
-  assert.equal(exportButton.textContent, "Выгрузить логи приложения");
-  assert.equal(
-    w.document.querySelector(
-      ".settings input,.settings select,.journal,.logPanel",
-    ),
-    null,
-  );
   let saved;
+  let cache = { limit: { amount: 250, unit: "MB" }, used: 2 * 1024 * 1024 };
   w.__TAURI_INTERNALS__ = {
     invoke: async (command, args) => {
+      if (command === "cache_settings") {
+        if (args.limit) cache.limit = args.limit;
+        if (args.clear) cache.used = 0;
+        return { ...cache };
+      }
       saved = { command, args };
     },
   };
+  buttons[2].click();
+  const exportButton = await element(".exportLogs button");
+  assert.equal(exportButton.textContent, "Выгрузить логи приложения");
+  assert.equal(w.document.querySelector(".journal,.logPanel"), null);
+  const input = await element("#cache-limit:enabled");
+  const unit = await element(".cacheControls select");
+  const save = await element(".cacheControls button[type=submit]");
+  const clear = await element(".cacheControls button[type=button]");
+  assert.equal(input.value, "250");
+  assert.equal(unit.value, "MB");
+  const enter = async (v) => {
+    Object.getOwnPropertyDescriptor(
+      w.HTMLInputElement.prototype,
+      "value",
+    ).set.call(input, v);
+    input.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await delay(25);
+  };
+  await enter("0");
+  assert.ok(save.disabled);
+  await enter("2");
+  unit.value = "GB";
+  unit.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await delay(25);
+  save.click();
+  await delay(35);
+  assert.equal(cache.limit.unit, "GB");
+  assert.equal(cache.limit.amount, 2);
+  clear.click();
+  await delay(35);
+  assert.equal(cache.used, 0);
+  assert.ok(clear.disabled);
+  assert.equal(unit.value, "GB");
+  assert.equal(input.value, "2");
+  assert.match(
+    w.document.querySelector(".cacheTitle").textContent,
+    /0 МБ из 2 ГБ/,
+  );
   exportButton.click();
   await delay(30);
   assert.equal(saved.command, "export_log");
