@@ -1,0 +1,7 @@
+# Verification requires the original bytes of signed files.
+tests/fixtures/
+trust/
+dist/
+src-tauri/target/
+src-tauri/gen/
+work/

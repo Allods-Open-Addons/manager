@@ -1,15 +1,34 @@
-node_modules/
-backups/
-*.key
-.env*
-dist/
-work/
-*.log
-.DS_Store
-Thumbs.db
+# Generated files and local state
+/node_modules/
+/dist/
+/work/
+/web/
 /app.js
 /app.js.LEGAL.txt
-
-/web/
 /src-tauri/target/
 /src-tauri/gen/
+backups/
+*.log
+*.tsbuildinfo
+*.sqlite*
+*.exe
+*.zip
+
+# Credentials and local configuration
+.env*
+.npmrc
+*.pem
+*.key
+*.key.*
+*.p8
+*.pkcs8
+*.pfx
+*.p12
+*.bundle
+
+# Local editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -22,7 +22,10 @@ function load(): ReturnType<typeof event>[] {
             Number.isFinite(Date.parse(r.at)),
         )
         .slice(0, max - 1);
-  } catch {}
+  } catch {
+    // Ignore unreadable journal data and start a new log.
+    return [];
+  }
   return [];
 }
 export function useJournal() {

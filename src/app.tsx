@@ -62,12 +62,6 @@ import {
   WeatherSunny20Regular,
   AppsList20Regular,
   Grid20Regular,
-  Person24Regular,
-  Alert24Regular,
-  DataHistogram24Regular,
-  Beaker24Regular,
-  Star24Regular,
-  Shield24Regular,
   Folder20Regular,
 } from "@fluentui/react-icons";
 import { pages, stamp, defaults, filterItems, frames, fmt } from "./model";

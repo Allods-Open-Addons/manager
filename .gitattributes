@@ -1,3 +1,6 @@
 * text=auto eol=lf
+*.ico binary
+*.png binary
+*.pak binary
 trust/*.json -text !eol
 tests/fixtures/*.json -text !eol
