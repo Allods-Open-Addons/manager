@@ -363,3 +363,30 @@ test("demo sorting with search, author, tags, details and empty results", async 
   assert.equal(order(), "EDBAC");
   assert.deepEqual(errors, []);
 });
+
+test("unsigned counts affect only matching catalog and library rows", async (t) => {
+  const { w, element } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({
+      serial: 10,
+      items: [addon, { ...addon, name: "Second", i: "xyz" }],
+    }),
+    statistics: async () => ({ abc: 12, xyz: 345, unknown: 999 }),
+    library: async () => ({
+      folder: "game",
+      items: [{ id: "abc", name: "Local", version: "1.0.0" }],
+    }),
+  });
+  await element(".tile");
+  await delay(80);
+  assert.deepEqual(
+    Array.from(
+      w.document.querySelectorAll(".tile .downloads"),
+      (el) => el.textContent,
+    ),
+    ["345", "12"],
+  );
+  assert.equal((await element(".tile strong")).textContent, "Second");
+  (await element("nav button")).click();
+  assert.equal((await element(".library .downloads")).textContent, "12");
+});

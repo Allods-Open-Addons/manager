@@ -314,7 +314,7 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
         .and_then(|k| data["docs"][k].as_str())
         .unwrap_or(if readme == desc { eng_desc } else { readme });
     Ok(
-        json!({"english":{"desc":eng_desc,"readme":eng_doc,"tags":eng_tags},"i":id,"installName":install,"name":name,"v":text(&r["version"])?,"desc":desc,"author":authors.join(", "),"tags":tags,"downloads":r["downloads"],"addedAt":text(&a["addedAt"])?.get(..10),"updatedAt":text(&r["updatedAt"])?.get(..10),"color":"#904edb,#6533af","icon256x256":image(&img["icon"]),"preview":image(&img["main"]),"showreel":img["carousel"].as_array().into_iter().flatten().filter_map(image).collect::<Vec<_>>(),"readme":readme}),
+        json!({"english":{"desc":eng_desc,"readme":eng_doc,"tags":eng_tags},"i":id,"installName":install,"name":name,"v":text(&r["version"])?,"desc":desc,"author":authors.join(", "),"tags":tags,"downloads":if cfg!(feature="demo"){&r["downloads"]}else{&V::Null},"addedAt":text(&a["addedAt"])?.get(..10),"updatedAt":text(&r["updatedAt"])?.get(..10),"color":"#904edb,#6533af","icon256x256":image(&img["icon"]),"preview":image(&img["main"]),"showreel":img["carousel"].as_array().into_iter().flatten().filter_map(image).collect::<Vec<_>>(),"readme":readme}),
     )
 }
 

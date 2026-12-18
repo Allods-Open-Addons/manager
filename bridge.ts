@@ -32,6 +32,7 @@ type GameResult =
   | { error: true; code?: string; folder?: never; items?: never };
 interface Manager {
   catalog(stage: (s: string) => void): Promise<Catalog>;
+  statistics?(): Promise<Record<string, number>>;
   description?(id: string): Promise<{ ru: string; en: string }>;
   gameState(): Promise<string>;
   library(): Promise<GameResult>;
@@ -48,6 +49,7 @@ window.manager ??= {
     progress.onmessage = stage;
     return invoke<Catalog>("catalog", { progress });
   },
+  statistics: () => invoke<Record<string, number>>("download_statistics"),
   description: (id) => invoke("description", { id }),
   gameState: () => invoke<string>("game_state"),
   library: () => invoke<GameResult>("library"),

@@ -773,12 +773,36 @@ function App() {
     [library, save] = useState<LibraryData>({ items: [] }),
     [game, setGame] = useState("checking"),
     [warnings, warn] = useState<Record<number, string>>({});
+  const [downloads, setDownloads] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const read = window.manager.statistics;
+    if (!read || catalog?.demo || !catalog?.items?.length) return;
+    let active = true;
+    const refresh = () =>
+      read()
+        .then((values) => {
+          if (active) setDownloads(values);
+        })
+        .catch(() => {
+          /* Statistics are optional. */
+        });
+    void refresh();
+    const timer = setInterval(refresh, 60 * 60 * 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [catalog]);
   const items = React.useMemo(
     () =>
-      (catalog?.items || []).map((a) =>
-        locale === "en" && a.english ? { ...a, ...a.english } : a,
-      ),
-    [catalog, locale],
+      (catalog?.items || []).map((a) => {
+        const localized =
+          locale === "en" && a.english ? { ...a, ...a.english } : a;
+        return catalog?.demo
+          ? localized
+          : { ...localized, downloads: downloads[a.i] ?? null };
+      }),
+    [catalog, locale, downloads],
   );
   const demo = useDemoActions(!!catalog?.demo, library, items, record);
   const authors = [...new Set(items.map((a) => a.author))].sort();

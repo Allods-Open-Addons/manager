@@ -47,12 +47,38 @@ impl Cache {
         db.execute_batch("PRAGMA auto_vacuum=FULL;
    CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY, amount INTEGER, unit TEXT, generation INTEGER);
    INSERT OR IGNORE INTO config VALUES(1,250,'MB',0);
+   CREATE TABLE IF NOT EXISTS statistics(id INTEGER PRIMARY KEY CHECK(id=1), fetched INTEGER, data BLOB NOT NULL);
    CREATE TABLE IF NOT EXISTS bundles(digest TEXT PRIMARY KEY, data BLOB NOT NULL, touched INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS recent ON bundles(touched);")?;
         Ok(Self(db))
     }
     fn status(&self) -> Result<Status> {
-        Ok(self.0.query_row("SELECT amount,unit,(SELECT coalesce(sum(length(data)),0) FROM bundles) FROM config WHERE id=1",[],|r|Ok(Status{limit:Limit{amount:r.get(0)?,unit:if r.get::<_,String>(1)?=="GB"{Unit::GB}else{Unit::MB}},used:r.get(2)?}))?)
+        Ok(self.0.query_row("SELECT amount,unit,(SELECT coalesce(sum(length(data)),0) FROM bundles)+coalesce((SELECT length(data) FROM statistics WHERE id=1),0) FROM config WHERE id=1",[],|r|Ok(Status{limit:Limit{amount:r.get(0)?,unit:if r.get::<_,String>(1)?=="GB"{Unit::GB}else{Unit::MB}},used:r.get(2)?}))?)
+    }
+    pub fn statistics(&self) -> Result<Option<(i64, Vec<u8>)>> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT fetched,data FROM statistics WHERE id=1 AND length(data)<=524288",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+    pub fn save_statistics(&self, generation: i64, now: i64, data: &[u8]) -> Result<()> {
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.0,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        if self.generation()? == generation && data.len() <= 524288 {
+            tx.execute(
+                "INSERT OR REPLACE INTO statistics VALUES(1,?1,?2)",
+                params![now, data],
+            )?;
+            self.trim(self.status()?.limit.bytes()?)?;
+        }
+        tx.commit()?;
+        Ok(())
     }
     pub fn generation(&self) -> Result<i64> {
         Ok(self
@@ -88,7 +114,7 @@ impl Cache {
         }
         if clear {
             tx.execute_batch(
-                "DELETE FROM bundles; UPDATE config SET generation=generation+1 WHERE id=1;",
+                "DELETE FROM bundles; DELETE FROM statistics; UPDATE config SET generation=generation+1 WHERE id=1;",
             )?;
         }
         let s = self.status()?;
@@ -185,7 +211,12 @@ mod tests {
         let raw = b"verified";
         cache.write(&hash(raw), raw, 0)?;
         assert_eq!(cache.status()?.used, 8);
+        cache.save_statistics(0, 123, b"abc")?;
+        assert_eq!(cache.status()?.used, 11);
+        assert_eq!(cache.statistics()?, Some((123, b"abc".to_vec())));
         assert_eq!(cache.update(None, true)?.used, 0);
+        cache.save_statistics(0, 124, b"abc")?;
+        assert!(cache.statistics()?.is_none());
         cache.write(&hash(raw), raw, 0)?;
         assert_eq!(cache.status()?.used, 0);
         assert_eq!(cache.status()?.limit, limit);

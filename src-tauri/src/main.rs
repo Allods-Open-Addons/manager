@@ -6,6 +6,7 @@ mod catalog;
 mod demo;
 mod library;
 mod startup;
+mod statistics;
 mod store;
 mod trust;
 mod update;
@@ -284,6 +285,7 @@ fn main() {
             store::interface_settings,
             set_ui_scale,
             cache::cache_settings,
+            statistics::download_statistics,
             game_state,
             catalog,
             description,
