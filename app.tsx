@@ -621,23 +621,14 @@ function Library({
         />
       ) : (
         <div className="libraryTable">
-          {[0, 1, 2, 3].map((column) => (
-            <div
-              className="libraryHead"
-              style={
-                column >= local.length ? { visibility: "hidden" } : undefined
-              }
-              key={column}
-              aria-hidden={column !== 0}
-            >
-              <span>{tr("Аддон")}</span>
-              <span>{tr("Версия")}</span>
-              <span>{tr("Автор")}</span>
-              <span>{tr("Скачивания")}</span>
-              <span>{tr("В каталоге")}</span>
-              <span />
-            </div>
-          ))}
+          <div className="libraryHead">
+            <span>{tr("Аддон")}</span>
+            <span>{tr("Версия")}</span>
+            <span>{tr("Автор")}</span>
+            <span>{tr("Скачивания")}</span>
+            <span>{tr("В каталоге")}</span>
+            <span />
+          </div>
           {local.map((row) => {
             const a = items.find((item) => item.i === row.id);
             return (

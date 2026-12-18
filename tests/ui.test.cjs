@@ -89,6 +89,8 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   (await element('[aria-label="Закрыть"]')).click();
   await delay(100);
   (await element("nav button")).click();
+  await element(".libraryHead");
+  assert.equal(w.document.querySelectorAll(".libraryHead").length, 1);
   assert.equal((await element(".library strong")).textContent, "Local");
   (await element('.library[role="button"]')).click();
   assert.equal((await element(".read h2")).textContent, "Описание");
