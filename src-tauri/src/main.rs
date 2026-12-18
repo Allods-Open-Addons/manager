@@ -50,17 +50,20 @@ async fn game_state() -> &'static str {
         .unwrap_or("unknown")
 }
 #[tauri::command]
-async fn catalog(app: tauri::AppHandle) -> Value {
+async fn catalog(app: tauri::AppHandle, progress: tauri::ipc::Channel<String>) -> Value {
     let state = app.state::<Shared>();
     let _permit = state.refresh.lock().await;
+    let notify = |stage: &str| {
+        let _ = progress.send(stage.to_owned());
+    };
     let result = {
         #[cfg(feature = "demo")]
         {
-            catalog::demo_catalog().await
+            catalog::demo_catalog(notify).await
         }
         #[cfg(not(feature = "demo"))]
         {
-            catalog::refresh().await
+            catalog::refresh(notify).await
         }
     };
     match result {
@@ -74,6 +77,12 @@ async fn catalog(app: tauri::AppHandle) -> Value {
             json!({"error":true})
         }
     }
+}
+#[tauri::command]
+async fn description(app: tauri::AppHandle, id: String) -> Result<Value, ()> {
+    let inv = app.state::<Shared>().current.lock().await.clone();
+    let (card, _) = inv.details(&id).await.map_err(|_| ())?;
+    Ok(json!({"ru":card["readme"],"en":card["english"]["readme"]}))
 }
 fn failure(e: anyhow::Error) -> Value {
     let code = match e.to_string().as_str() {
@@ -145,11 +154,13 @@ async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
         };
         let result = consistent_scan(&state, |inventory| {
             let versions = if inventory.expires > chrono::Utc::now().timestamp() {
-                inventory.versions.as_slice()
+                tauri::async_runtime::block_on(
+                    inventory.installed(library::installed_names(folder.clone())?),
+                )?
             } else {
-                &[]
+                Vec::new()
             };
-            library::scan(folder.clone(), versions, library::state)
+            library::scan(folder.clone(), &versions, library::state)
         })?;
         if choose {
             store::set("folder", &serde_json::to_vec(&result["folder"])?)?;
@@ -253,6 +264,7 @@ fn main() {
             cache::cache_settings,
             game_state,
             catalog,
+            description,
             library,
             select_folder,
             export_log,

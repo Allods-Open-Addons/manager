@@ -189,20 +189,7 @@ fn safe(meta: &fs::Metadata) -> Result<()> {
     ensure!(meta.file_attributes() & 0x400 == 0, "Reparse point");
     Ok(())
 }
-pub fn scan(folder: PathBuf, versions: &[Version], probe: fn() -> &'static str) -> Result<Value> {
-    scan_with(&WORKERS, folder, versions, probe)
-}
-fn scan_with(
-    pool: &rayon::ThreadPool,
-    mut folder: PathBuf,
-    versions: &[Version],
-    probe: fn() -> &'static str,
-) -> Result<Value> {
-    guard(probe())?;
-    let gate = GameGate {
-        probe,
-        status: std::sync::Mutex::new((Instant::now(), "closed")),
-    };
+fn locations(mut folder: PathBuf) -> Result<(PathBuf, PathBuf)> {
     for suffix in ["data/Mods/Addons", "data/Mods", "data"] {
         let mut parent = folder.as_path();
         if suffix.split('/').rev().all(|part| {
@@ -225,6 +212,37 @@ fn scan_with(
         dir.push(part);
         safe(&fs::symlink_metadata(&dir)?)?;
     }
+    Ok((folder, dir))
+}
+pub fn installed_names(folder: PathBuf) -> Result<std::collections::HashSet<String>> {
+    guard(state())?;
+    let (_, dir) = locations(folder)?;
+    let mut names = std::collections::HashSet::new();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name().to_string_lossy().to_ascii_lowercase();
+        if let Some(stem) = name.strip_suffix(".pak") {
+            names.insert(stem.into());
+        }
+        names.insert(name);
+    }
+    guard(state())?;
+    Ok(names)
+}
+pub fn scan(folder: PathBuf, versions: &[Version], probe: fn() -> &'static str) -> Result<Value> {
+    scan_with(&WORKERS, folder, versions, probe)
+}
+fn scan_with(
+    pool: &rayon::ThreadPool,
+    folder: PathBuf,
+    versions: &[Version],
+    probe: fn() -> &'static str,
+) -> Result<Value> {
+    guard(probe())?;
+    let gate = GameGate {
+        probe,
+        status: std::sync::Mutex::new((Instant::now(), "closed")),
+    };
+    let (folder, dir) = locations(folder)?;
     let mut by_name: HashMap<String, Vec<&Version>> = HashMap::new();
     for v in versions {
         if v.files.contains_key("AddonDesc.(UIAddon).xdb")

@@ -82,6 +82,10 @@ pub fn phase(app: tauri::AppHandle, label: String) {
 pub fn start(app: &tauri::AppHandle) {
     static STARTED: AtomicBool = AtomicBool::new(false);
     if benchmark() && !STARTED.swap(true, Ordering::SeqCst) {
+        let _ = app
+            .get_webview_window("main")
+            .unwrap()
+            .set_title("Allods Open Addons - Automated load test");
         app.get_webview_window("main")
             .unwrap()
             .eval(include_str!("../../tools/load.js"))

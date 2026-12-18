@@ -9,44 +9,79 @@
       if (fn()) return;
       await wait(40);
     }
-    throw Error("timeout " + fn.toString().slice(0, 40));
+    throw Error("timeout " + fn.toString().replace(/\s+/g, " ").slice(0, 75));
   }
   async function run() {
     await until(() => !!get('main[data-catalog="catalog-1"]'));
+    for (const type of ["click", "keydown", "wheel", "pointerdown"])
+      document.addEventListener(
+        type,
+        (e) => {
+          if (e.isTrusted) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        },
+        { capture: true, passive: false },
+      );
     await mark("empty-" + innerWidth + "x" + innerHeight);
     await wait(4000);
-    await mark("loading");
-    get('button[aria-label="Обновить каталог"]').click();
-    await until(() => all(".tile").length === 24);
-    await Promise.all(
-      Array.from(document.images)
-        .filter(
-          (i) =>
-            i.loading !== "lazy" || i.getBoundingClientRect().top < innerHeight,
+    const loaded = new Set();
+    document.addEventListener(
+      "load",
+      (e) => {
+        if (
+          e.target instanceof HTMLImageElement &&
+          e.target.matches(".tile .cover img") &&
+          e.target.naturalWidth
         )
-        .map((i) => i.decode()),
+          loaded.add(e.target.src);
+      },
+      true,
     );
+    await mark("loading");
+    get(
+      'button[aria-label="Refresh catalog"],button[aria-label="Обновить каталог"]',
+    ).click();
+    await until(
+      () =>
+        all(".tile").length === 24 &&
+        loaded.size > 0 &&
+        all(".tile .cover img")
+          .filter((i) => i.getBoundingClientRect().top < innerHeight)
+          .every((i) => i.naturalWidth > 0),
+    );
+    if (all(".tile .cover img[src]").length >= 24) throw Error("Eager images");
     await mark("first24");
     await wait(5000);
     await mark("scroll");
-    let seen = 0;
-    while (seen < 400) {
-      const tiles = all(".tile");
-      for (let i = seen; i < tiles.length; i += 3) {
-        tiles[i].scrollIntoView({ block: "center" });
-        await wait(85);
+    for (let i = 0; i < 400; i++) {
+      await until(() => all(".tile").length > i);
+      const img = all(".tile .cover img")[i];
+      if (
+        img.getBoundingClientRect().bottom > innerHeight ||
+        img.getBoundingClientRect().top < 0
+      ) {
+        img.scrollIntoView({ block: "center" });
+        await wait(120);
       }
-      seen = tiles.length;
-      if (seen === 400) break;
-      get(".empty button").click();
-      await until(() => all(".tile").length > seen);
+      for (let attempt = 0; !img.naturalWidth; attempt++) {
+        if (attempt > 100 || img.classList.contains("failed"))
+          throw Error(
+            "cover " +
+              i +
+              " " +
+              img.className +
+              " y=" +
+              img.getBoundingClientRect().top,
+          );
+        if (attempt % 10 === 0) img.scrollIntoView({ block: "center" });
+        await wait(60);
+      }
     }
-    await until(
-      () =>
-        all(".tile .cover img").filter(
-          (img) => img.complete && img.naturalWidth > 0,
-        ).length === 400,
-    );
+    await until(() => loaded.size === 400);
+    if (all(".tile .cover img[src]").length >= 24)
+      throw Error("Offscreen images retained");
     await mark("all400");
     await wait(5000);
     for (const round of [1, 2]) {
@@ -67,7 +102,7 @@
           await wait(4000);
           await mark("closing");
         }
-        get('[aria-label="Закрыть"]').click();
+        get('[aria-label="Close"],[aria-label="Закрыть"]').click();
         await until(() => !get("img.hero"));
         await wait(80);
       }

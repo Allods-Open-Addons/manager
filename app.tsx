@@ -15,6 +15,7 @@ import Readme from "./Readme";
 import React, { useState, useEffect, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Spinner,
   FluentProvider,
   createLightTheme,
   createDarkTheme,
@@ -95,6 +96,67 @@ const useApp = () => useContext(Context)!;
 const icons = [Box24Regular, Grid24Regular, Settings24Regular];
 const date = (s: string) =>
   language === "en" ? s : s.split("-").reverse().join(".");
+function Artwork({
+  src,
+  alt,
+  className = "",
+  lazy = false,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  lazy?: boolean;
+}) {
+  const ref = React.useRef<HTMLImageElement>(null);
+  const [visible, show] = useState(!lazy || !window.IntersectionObserver);
+  const [status, setStatus] = useState("pending");
+  useEffect(() => {
+    if (!lazy || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        show(entry.isIntersecting);
+        if (!entry.isIntersecting) setStatus("pending");
+      },
+      { rootMargin: "450px 0px" },
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, [lazy]);
+  return (
+    <img
+      ref={ref}
+      draggable={false}
+      className={className + " artwork " + (visible ? status : "idle")}
+      decoding="async"
+      src={visible && status !== "failed" ? src : undefined}
+      alt={visible && status === "loaded" ? alt : ""}
+      aria-label={status === "failed" ? tr("Изображение недоступно") : alt}
+      onLoad={() => setStatus("loaded")}
+      onError={() => {
+        if (ref.current?.hasAttribute("src")) setStatus("failed");
+      }}
+    />
+  );
+}
+function NextPage({ next }: { next: () => void }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) next();
+      },
+      { rootMargin: "500px 0px" },
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, [next]);
+  return (
+    <div ref={ref} className="empty">
+      <Button onClick={next}>{tr("Показать ещё")}</Button>
+    </div>
+  );
+}
 function Icon({
   a,
   large = false,
@@ -104,7 +166,15 @@ function Icon({
 }) {
   const I = Box24Regular;
   if (a.icon256x256 && !large)
-    return <img loading="lazy" alt="" className="art" src={a.icon256x256} />;
+    return (
+      <Artwork
+        key={a.icon256x256}
+        lazy
+        alt=""
+        className="art"
+        src={a.icon256x256}
+      />
+    );
   return (
     <span
       className={large ? "poster" : "art"}
@@ -294,7 +364,7 @@ function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
           onClick={detail}
         >
           {a.preview ? (
-            <img loading="lazy" src={a.preview} alt="" />
+            <Artwork key={a.preview} lazy src={a.preview} alt="" />
           ) : (
             <Icon a={a} large />
           )}
@@ -393,7 +463,12 @@ function Gallery({ a }: { a: AddonData }) {
     );
   return (
     <>
-      <img className="hero" src={pics[i]} alt={a.name + " " + (i + 1)} />
+      <Artwork
+        key={pics[i]}
+        className="hero"
+        src={pics[i]}
+        alt={a.name + " " + (i + 1)}
+      />
       {pics.length > 1 && (
         <div className="row film">
           <Tool
@@ -403,7 +478,7 @@ function Gallery({ a }: { a: AddonData }) {
           />
           {pics.map((p, j) => (
             <button key={p} aria-pressed={i === j} onClick={() => select(j)}>
-              <img src={p} alt={tr("Кадр ") + (j + 1)} />
+              <Artwork src={p} alt={tr("Кадр ") + (j + 1)} />
             </button>
           ))}
           <Tool
@@ -414,6 +489,30 @@ function Gallery({ a }: { a: AddonData }) {
         </div>
       )}
     </>
+  );
+}
+function Description({ a }: { a: AddonData }) {
+  const [doc, setDoc] = useState<string | null>(
+    window.manager.description ? null : a.readme,
+  );
+  useEffect(() => {
+    let live = true;
+    window.manager
+      .description?.(a.i)
+      .then((value) => {
+        if (live) setDoc(value[language]);
+      })
+      .catch(() => {
+        if (live) setDoc(a.desc);
+      });
+    return () => {
+      live = false;
+    };
+  }, [a]);
+  return doc === null ? (
+    <Spinner size="small" label={tr("Загружаем описание…")} />
+  ) : (
+    <Readme a={{ readme: doc }} />
   );
 }
 function Details({ a, close }: { a: AddonData; close: () => void }) {
@@ -455,7 +554,7 @@ function Details({ a, close }: { a: AddonData; close: () => void }) {
                   <Tag key={t} t={t} detail />
                 ))}
               </div>
-              <Readme a={a} />
+              <Description key={a.i} a={a} />
             </div>
           </DialogContent>
         </DialogBody>
@@ -478,6 +577,7 @@ function Library({
   search: (q: string) => void;
   query: string;
 }) {
+  const { setModal } = useApp();
   const local = library.items.filter((a) =>
     a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -527,7 +627,20 @@ function Library({
           {local.map((row) => {
             const a = items.find((item) => item.i === row.id);
             return (
-              <div key={row.id} className="entry library">
+              <div
+                key={row.id}
+                className="entry library"
+                role={a ? "button" : undefined}
+                tabIndex={a ? 0 : undefined}
+                aria-haspopup={a ? "dialog" : undefined}
+                onClick={() => a && setModal({ a })}
+                onKeyDown={(e) => {
+                  if (a && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    setModal({ a });
+                  }
+                }}
+              >
                 <div className="identity">
                   <Icon a={a || { color: "#9963d6,#6442a6" }} />
                   <span>
@@ -616,14 +729,22 @@ function App() {
     search("");
     window.scrollTo(0, 0);
   }
+  const [stage, setStage] = useState("fetch");
+  const stages: Record<string, string> = {
+    fetch: "Получаем актуальный каталог…",
+    verify: "Проверяем подлинность каталога…",
+    index: "Загружаем список аддонов…",
+    demo: "Готовим демонстрационный каталог…",
+  };
   async function loadCatalog() {
+    setStage("fetch");
     pending(true);
     const result = await window.manager
-      .catalog()
+      .catalog(setStage)
       .catch(() => ({ error: true as const }));
     show(result);
-    await loadGame(false, 0);
     pending(false);
+    await loadGame(false, 0);
     ready(!result.error);
     record(
       tr("Каталог"),
@@ -703,11 +824,14 @@ function App() {
       }}
     />
   );
-  const info = busy
-    ? tr("Загружаем каталог…")
-    : catalog?.error
-      ? tr("Каталог недоступен")
-      : null;
+  const info = busy ? (
+    <span className="loadingLine">
+      <Spinner size="extra-tiny" />
+      {tr(stages[stage])}
+    </span>
+  ) : catalog?.error ? (
+    tr("Каталог недоступен")
+  ) : null;
   return (
     <FluentProvider
       theme={dark ? webDarkTheme : webLightTheme}
@@ -823,27 +947,27 @@ function App() {
           {page === 1 && (
             <>
               <Filters />
-              {!data.length ? (
+              {busy && !data.length ? (
+                <section className="blankState" aria-busy="true">
+                  <Spinner size="large" />
+                  <h2>{tr("Загрузка каталога")}</h2>
+                  <span className="progressTrack" />
+                </section>
+              ) : !data.length ? (
                 <Empty
                   title={
-                    busy
-                      ? tr("Загрузка каталога")
-                      : catalog?.error
-                        ? tr("Каталог не прошёл проверку")
-                        : items.length
-                          ? tr("Ничего не найдено")
-                          : tr("В каталоге пока нет аддонов")
+                    catalog?.error
+                      ? tr("Каталог не прошёл проверку")
+                      : items.length
+                        ? tr("Ничего не найдено")
+                        : tr("В каталоге пока нет аддонов")
                   }
                   body={
-                    busy
-                      ? tr("Получаем данные из Registry.")
-                      : catalog?.error
-                        ? tr("Проверьте подключение и обновите каталог.")
-                        : items.length
-                          ? tr(
-                              "Попробуйте изменить запрос или сбросить фильтры.",
-                            )
-                          : null
+                    catalog?.error
+                      ? tr("Проверьте подключение и обновите каталог.")
+                      : items.length
+                        ? tr("Попробуйте изменить запрос или сбросить фильтры.")
+                        : null
                   }
                   action={
                     items.length ? (
@@ -861,11 +985,7 @@ function App() {
                 </div>
               )}
               {limit < data.length && (
-                <div className="empty">
-                  <Button onClick={() => more(limit + 24)}>
-                    {tr("Показать ещё")}
-                  </Button>
-                </div>
+                <NextPage next={() => more(limit + 24)} />
               )}
             </>
           )}

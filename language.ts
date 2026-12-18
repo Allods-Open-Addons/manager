@@ -8,6 +8,12 @@ export function switchLanguage(next: Locale) {
   language = next;
 }
 const en: Record<string, string> = {
+  "Получаем актуальный каталог…": "Fetching the latest catalog…",
+  "Проверяем подлинность каталога…": "Verifying catalog authenticity…",
+  "Загружаем список аддонов…": "Loading addons…",
+  "Готовим демонстрационный каталог…": "Preparing the demo catalog…",
+  "Загружаем описание…": "Loading description…",
+  "Изображение недоступно": "Image unavailable",
   "Мои аддоны": "My addons",
   Каталог: "Catalog",
   Настройки: "Settings",

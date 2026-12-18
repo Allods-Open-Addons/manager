@@ -93,6 +93,10 @@ pub struct Inventory {
     pub(crate) images: HashMap<String, Picture>,
     pub(crate) source: Option<Arc<Source>>,
     pub expires: i64,
+    pub(crate) entries: HashMap<String, V>,
+    pub(crate) blocked: Arc<HashSet<String>>,
+    pub(crate) repo: Option<tough::Repository>,
+    pub(crate) locks: HashMap<String, tokio::sync::Mutex<()>>,
     pub versions: Vec<Version>,
 }
 fn text(v: &V) -> Result<&str> {
@@ -121,7 +125,6 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 #[derive(Clone)]
 pub(crate) struct Picture {
-    bundle: String,
     name: String,
     key: String,
 }
@@ -165,14 +168,63 @@ fn png(bytes: &[u8], key: &str) -> Result<Vec<u8>> {
     );
     Ok(data)
 }
+impl Inventory {
+    fn index(&mut self, a: V) -> Result<V> {
+        let id = text(&a["id"])?.to_owned();
+        let key = &digest(&a["resources"])?[7..];
+        self.locks.entry(key.into()).or_default();
+        let view = card(&a, &V::Null, &self.blocked.clone(), self)?;
+        self.entries.insert(id, a);
+        Ok(view)
+    }
+    async fn resource(&self, id: &str) -> Result<Vec<u8>> {
+        static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(DOWNLOADS);
+        let entry = self.entries.get(id).context("Unknown addon")?;
+        let key = &digest(&entry["resources"])?[7..];
+        let epoch = generation().await;
+        let _lock = self.locks[key].lock().await;
+        let _permit = LIMIT.acquire().await?;
+        ensure!(self.expires > Utc::now().timestamp(), "Expired");
+        let name = format!("resources-{id}.json");
+        let raw = bundle(
+            self.source.as_ref().context("No release")?,
+            &name,
+            key,
+            epoch,
+        )
+        .await?;
+        if let Some(repo) = &self.repo {
+            trust::target(repo, &name, &raw)?;
+        } else {
+            ensure!(cfg!(feature = "demo"), "Unsigned catalog");
+        }
+        ensure!(self.expires > Utc::now().timestamp(), "Expired");
+        Ok(raw)
+    }
+    pub async fn details(&self, id: &str) -> Result<(V, Vec<Version>)> {
+        let raw = self.resource(id).await?;
+        let mut local = Inventory::default();
+        let view = card(
+            &self.entries[id],
+            &serde_json::from_slice(&raw)?,
+            &self.blocked,
+            &mut local,
+        )?;
+        Ok((view, local.versions))
+    }
+    pub async fn installed(&self, names: HashSet<String>) -> Result<Vec<Version>> {
+        let jobs = self
+            .versions
+            .iter()
+            .filter(|v| names.contains(&v.name.to_ascii_lowercase()))
+            .map(|v| async move { self.details(&v.id).await.map(|(_, v)| v) });
+        let groups: Vec<_> = stream::iter(jobs).buffered(DOWNLOADS).try_collect().await?;
+        Ok(groups.into_iter().flatten().collect())
+    }
+}
 pub async fn picture(inventory: Arc<Inventory>, path: &str) -> Result<Vec<u8>> {
-    static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
-    let generation = generation().await;
-    let _permit = LIMIT.acquire().await?;
-    ensure!(inventory.expires > Utc::now().timestamp(), "Expired");
     let info = inventory.images.get(path).context("Unknown image")?;
-    let src = inventory.source.as_ref().context("No release")?;
-    let raw = bundle(src, &info.name, &info.bundle, generation).await?;
+    let raw = inventory.resource(&info.name).await?;
     let key = info.key.clone();
     tokio::task::spawn_blocking(move || png(&raw, &key)).await?
 }
@@ -214,20 +266,25 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
             name: install.into(),
             version: text(&rel["version"])?.into(),
             pak: text(&rel["asset"])?.ends_with(".pak"),
-            files: serde_json::from_value(files.clone())?,
+            files: if data.is_null() {
+                HashMap::new()
+            } else {
+                serde_json::from_value(files.clone())?
+            },
         });
     }
     let img = &m["assets"]["images"];
     let mut image = |key: &V| -> Option<String> {
         let key = key.as_str()?;
-        data["images"].get(key)?.as_str()?;
+        if !data.is_null() {
+            data["images"].get(key)?.as_str()?;
+        }
         let bundle = a["resources"].as_str()?.strip_prefix("sha256:")?;
         let path = format!("/{}/{}", bundle, hash(key.as_bytes()));
         inventory.images.insert(
             path.clone(),
             Picture {
-                bundle: bundle.into(),
-                name: format!("resources-{id}.json"),
+                name: id.into(),
                 key: key.into(),
             },
         );
@@ -261,8 +318,7 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
     )
 }
 
-pub async fn refresh() -> Result<(V, Inventory)> {
-    let epoch = generation().await;
+pub async fn refresh(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
     let last = tokio::task::spawn_blocking(store::previous).await??;
     let client = Client::builder()
         .user_agent("Allods-Open-Addons-Manager")
@@ -316,7 +372,9 @@ pub async fn refresh() -> Result<(V, Inventory)> {
     ] {
         fs::write(stage.path().join(name), bytes)?;
     }
+    progress("verify");
     let repo = trust::verify(stage.path(), roots, serial, last.as_ref()).await?;
+    progress("index");
     let raw = src.get("index.json", 16 * MB).await?;
     trust::target(&repo, "index.json", &raw)?;
     let sum = hash(&raw);
@@ -346,37 +404,11 @@ pub async fn refresh() -> Result<(V, Inventory)> {
             "Invalid addon ID"
         );
     }
-    let repo = Arc::new(repo);
-    let blocked = Arc::new(blocked);
-    let src = Arc::new(src);
-    inventory.source = Some(src.clone());
-    let jobs = list(&index["addons"])?.clone().into_iter().map(|a| {
-        let src = src.clone();
-        let repo = repo.clone();
-        let blocked = blocked.clone();
-        async move {
-            let name = format!("resources-{}.json", text(&a["id"])?);
-            let expected = digest(&a["resources"])?;
-            let raw = bundle(&src, &name, &expected[7..], epoch).await?;
-            tokio::task::spawn_blocking(move || -> Result<_> {
-                trust::target(&repo, &name, &raw)?;
-                ensure!(
-                    format!("sha256:{}", hash(&raw)) == a["resources"],
-                    "Resource mismatch"
-                );
-                let mut approved = Inventory::default();
-                let view = card(&a, &serde_json::from_slice(&raw)?, &blocked, &mut approved)?;
-                Ok((view, approved))
-            })
-            .await?
-        }
-    });
-    // Preserve the signed order while bounding network requests and JSON parsing.
-    let mut resources = stream::iter(jobs).buffered(DOWNLOADS);
-    while let Some((view, approved)) = resources.try_next().await? {
-        items.push(view);
-        inventory.versions.extend(approved.versions);
-        inventory.images.extend(approved.images);
+    inventory.repo = Some(repo);
+    inventory.blocked = Arc::new(blocked);
+    inventory.source = Some(Arc::new(src));
+    for a in list(&index["addons"])? {
+        items.push(inventory.index(a.clone())?);
     }
     let accepted = Accepted {
         serial,
@@ -427,6 +459,22 @@ mod tests {
         let current = format!("sha256:{}", hash(b"new"));
         let entry = json!({"id":"example","enabled":true,"addedAt":"2026-01-01","release":{"asset":"Notes.zip","digest":current,"version":"2","updatedAt":"2026-10-01"},"manifest":{"schema":{"version":"1.0.0"},"name":"Notes","authors":[{"name":"Author"}],"tags":[{"ru":"chat"}],"description":{"short":{"ru":"Notes"}}}});
         let resource = json!({"fileHashes":{},"docs":{"README.md":"Hello"},"history":[{"fileHashes":{},"digest":old,"version":"1","asset":"Notes.pak"}]});
+        // Indexing must not need a client, a cache or the resource contents.
+        let mut catalog = Inventory::default();
+        let mut indexed = entry.clone();
+        indexed["resources"] = format!("sha256:{}", hash(b"bundle")).into();
+        indexed["manifest"]["assets"] = json!({"images":{"main":"preview"}});
+        let summary = catalog.index(indexed.clone())?;
+        assert!(
+            summary["preview"]
+                .as_str()
+                .unwrap()
+                .starts_with("http://aoa.localhost/")
+        );
+        assert_eq!(summary["readme"], "Notes");
+        assert!(catalog.versions[0].files.is_empty());
+        indexed["resources"] = "bad".into();
+        assert!(catalog.index(indexed).is_err());
         let mut library = Inventory::default();
         let c = card(&entry, &resource, &HashSet::new(), &mut library)?;
         assert_eq!(c["readme"], "Hello");
@@ -442,7 +490,7 @@ mod tests {
 }
 
 #[cfg(feature = "demo")]
-pub async fn demo_catalog() -> Result<(V, Inventory)> {
+pub async fn demo_catalog(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
     let mut inv = Inventory {
         expires: i64::MAX,
         ..Default::default()
@@ -452,37 +500,20 @@ pub async fn demo_catalog() -> Result<(V, Inventory)> {
         let dir = crate::demo::dir()?;
         let index: Vec<V> = serde_json::from_slice(&fs::read(dir.join("catalog.json"))?)?;
         ensure!(index.len() == 400, "Expected 400 entries");
-        let epoch = generation().await;
+        progress("demo");
         let src = Arc::new(Source {
             client: Client::new(),
             serial: 0,
         });
         inv.source = Some(src.clone());
-        let jobs = index.into_iter().enumerate().map(|(i, mut a)| {
-            let src = src.clone();
-            async move {
-                ensure!(a["id"] == i.to_string(), "Invalid demo ID");
-                let days = if i % 6 == 0 { i % 12 } else { 30 + i };
-                let date =
-                    |days: usize| (Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
-                a["addedAt"] = date(days).into();
-                a["release"]["updatedAt"] = date(if i % 6 == 1 { i % 11 } else { days / 2 }).into();
-                let key = digest(&a["resources"])?;
-                let bytes = bundle(&src, &format!("resources-{i}.json"), &key[7..], epoch).await?;
-                tokio::task::spawn_blocking(move || -> Result<_> {
-                    let data: V = serde_json::from_slice(&bytes)?;
-                    let mut approved = Inventory::default();
-                    let view = card(&a, &data, &HashSet::new(), &mut approved)?;
-                    Ok((view, approved))
-                })
-                .await?
-            }
-        });
-        let mut pending = stream::iter(jobs).buffered(DOWNLOADS);
-        while let Some((view, approved)) = pending.try_next().await? {
-            items.push(view);
-            inv.versions.extend(approved.versions);
-            inv.images.extend(approved.images);
+        for (i, mut a) in index.into_iter().enumerate() {
+            ensure!(a["id"] == i.to_string(), "Invalid demo ID");
+            let days = if i % 6 == 0 { i % 12 } else { 30 + i };
+            let date =
+                |days: usize| (Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+            a["addedAt"] = date(days).into();
+            a["release"]["updatedAt"] = date(if i % 6 == 1 { i % 11 } else { days / 2 }).into();
+            items.push(inv.index(a)?);
         }
     }
     let mut response = json!({"serial":1,"demo":true});

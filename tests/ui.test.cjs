@@ -62,7 +62,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     catalog: async () => ({ serial: 10, items: [addon] }),
     library: async () => ({
       folder: "game",
-      items: [{ name: "Local", id: "Local" }],
+      items: [{ name: "Local", id: "abc" }],
     }),
   };
   w.eval(await fs.readFile("web/ui/app.js", "utf8"));
@@ -90,6 +90,10 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   await delay(100);
   (await element("nav button")).click();
   assert.equal((await element(".library strong")).textContent, "Local");
+  (await element('.library[role="button"]')).click();
+  assert.equal((await element(".read h2")).textContent, "Описание");
+  (await element('[aria-label="Закрыть"]')).click();
+  await delay(100);
   const buttons = w.document.querySelectorAll("nav button");
   assert.deepEqual(
     Array.from(buttons, (b) => b.textContent),
@@ -172,8 +176,23 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   buttons[1].click();
   await element(".tile");
   assert.equal(w.document.querySelector(".folderError, .fui-MessageBar"), null);
-  w.manager.catalog = async () => ({ serial: 11, items: [] });
+  let progress, finish;
+  w.manager.catalog = (notify) =>
+    new Promise((resolve) => {
+      progress = notify;
+      finish = resolve;
+    });
+
   (await element('button[aria-label="Обновить каталог"]')).click();
+  const line = await element(".loadingLine");
+  assert.match(line.textContent, /Получаем актуальный каталог/);
+  progress("verify");
+  await delay(30);
+  assert.match(line.textContent, /Проверяем подлинность/);
+  progress("index");
+  await delay(30);
+  assert.match(line.textContent, /Загружаем список/);
+  finish({ serial: 11, items: [] });
   const blank = await element(".blankState");
   assert.equal(blank.textContent, "В каталоге пока нет аддонов");
   assert.equal(blank.children.length, 2);

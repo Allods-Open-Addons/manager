@@ -1,5 +1,5 @@
 import { language } from "./language";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 export interface AddonData {
   english?: Pick<AddonData, "desc" | "tags" | "readme">;
   i: string;
@@ -29,7 +29,8 @@ type GameResult =
   | (LibraryData & { error?: false; code?: never })
   | { error: true; code?: string; folder?: never; items?: never };
 interface Manager {
-  catalog(): Promise<Catalog>;
+  catalog(stage: (s: string) => void): Promise<Catalog>;
+  description?(id: string): Promise<{ ru: string; en: string }>;
   gameState(): Promise<string>;
   library(): Promise<GameResult>;
   select(): Promise<GameResult | null>;
@@ -40,7 +41,12 @@ declare global {
   }
 }
 window.manager ??= {
-  catalog: () => invoke<Catalog>("catalog"),
+  catalog: (stage) => {
+    const progress = new Channel<string>();
+    progress.onmessage = stage;
+    return invoke<Catalog>("catalog", { progress });
+  },
+  description: (id) => invoke("description", { id }),
   gameState: () => invoke<string>("game_state"),
   library: () => invoke<GameResult>("library"),
   select: () => invoke<GameResult | null>("select_folder", { language }),

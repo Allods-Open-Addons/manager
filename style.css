@@ -1105,6 +1105,106 @@ body {
 .app .settings .localePanel {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0,1fr) 154px;
+  grid-template-columns: minmax(0, 1fr) 154px;
 }
-.localePanel svg { width:20px;height:20px; }
+.localePanel svg {
+  width: 20px;
+  height: 20px;
+}
+
+body,
+body * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+body input,
+body textarea,
+body [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.entry.library[role="button"] {
+  cursor: pointer;
+}
+.entry.library[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.loadingLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+}
+.progressTrack {
+  width: 216px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+.progressTrack::before {
+  content: "";
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: var(--accent);
+  animation: progressSlide 1.2s ease-in-out infinite alternate;
+}
+@keyframes progressSlide {
+  to {
+    transform: translateX(123%);
+  }
+}
+img.hero {
+  aspect-ratio: 2;
+  display: block;
+}
+img.artwork {
+  border: none;
+}
+img.artwork.pending,
+img.artwork.idle,
+img.artwork.failed {
+  background-color: var(--line, #484452);
+  color: transparent;
+}
+img.artwork.pending {
+  background-image: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.18),
+    transparent 65%
+  );
+  background-size: 240% 100%;
+  animation: shimmer 1.35s linear infinite;
+}
+img.artwork.loaded {
+  animation: appear 0.2s ease-out;
+}
+img.artwork.failed {
+  background: linear-gradient(140deg, #5a456d, #32273e);
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  img.artwork.pending,
+  img.artwork.loaded,
+  .progressTrack::before {
+    animation: none;
+  }
+}

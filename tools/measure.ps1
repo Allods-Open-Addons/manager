@@ -1,4 +1,4 @@
-param([ValidateSet('cached','full-cache')][string]$case='cached')
+param([ValidateSet('cached','full-cache','lazy','full-lazy')][string]$case='cached')
 $ErrorActionPreference='Stop'
 $env:BENCH_HOME=(Resolve-Path work/load).Path
 $arguments=@('--load-test')
