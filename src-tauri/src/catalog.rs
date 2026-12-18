@@ -318,11 +318,10 @@ fn card(a: &V, data: &V, blocked: &HashSet<String>, inventory: &mut Inventory) -
     )
 }
 
-pub async fn refresh(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
-    let last = tokio::task::spawn_blocking(store::previous).await??;
+pub(crate) fn github_client(seconds: u64) -> Result<Client> {
     let client = Client::builder()
         .user_agent("Allods-Open-Addons-Manager")
-        .timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(seconds))
         .https_only(true)
         .redirect(Policy::custom(|attempt| {
             let u = attempt.url();
@@ -345,6 +344,11 @@ pub async fn refresh(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
             }
         }))
         .build()?;
+    Ok(client)
+}
+pub async fn refresh(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
+    let last = tokio::task::spawn_blocking(store::previous).await??;
+    let client = github_client(30)?;
     let response = client
         .head(format!("{RELEASES}/latest"))
         .send()

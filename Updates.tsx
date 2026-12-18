@@ -1,0 +1,98 @@
+import React, { useState } from "react";
+import { Button, Spinner } from "@fluentui/react-components";
+import {
+  ArrowClockwise20Regular,
+  ArrowDownload20Regular,
+} from "@fluentui/react-icons";
+import { invoke } from "@tauri-apps/api/core";
+import { tr } from "./language";
+
+declare global {
+  const APP_VERSION: string;
+}
+const messages = {
+  idle: "",
+  checking: "Проверяем обновления…",
+  current: "Обновлений нет",
+  available: "Доступна версия",
+  installing: "Загружаем и проверяем обновление…",
+  installed: "Обновление установлено. Перезапустите приложение.",
+  simulated: "Демонстрация завершена. Файлы не изменены.",
+  unavailable: "Выпуски пока недоступны.",
+  unconfigured: "Обновление недоступно в этой сборке.",
+  invalid: "Не удалось проверить подпись обновления.",
+  network: "Не удалось проверить обновления.",
+  download: "Не удалось скачать обновление.",
+  failed: "Не удалось установить обновление.",
+};
+type Phase = keyof typeof messages;
+export function useUpdates(
+  record: (action: string, message: string, error?: boolean) => void,
+) {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [version, setVersion] = useState("");
+  const install = phase === "available" || phase === "installing";
+  const busy = phase === "checking" || phase === "installing";
+  async function run() {
+    if (busy) return;
+    setPhase(install ? "installing" : "checking");
+    try {
+      const result = await invoke<{
+        status: "available" | "current" | "installed" | "simulated";
+        version: string;
+      }>("manager_update", { install, version });
+      setPhase(result.status);
+      setVersion(result.version);
+      record(
+        tr("Обновление приложения"),
+        tr(messages[result.status]) + " " + result.version,
+      );
+    } catch (e) {
+      const reason =
+        typeof e === "string" && Object.hasOwn(messages, e)
+          ? (e as Phase)
+          : install
+            ? "failed"
+            : "network";
+      setPhase(reason);
+      record(tr("Обновление приложения"), tr(messages[reason]), true);
+    }
+  }
+  const error = [
+    "unavailable",
+    "unconfigured",
+    "invalid",
+    "network",
+    "download",
+    "failed",
+  ].includes(phase);
+  return (
+    <div className="updateRow">
+      <span>
+        <strong>
+          {tr("Версия")} {APP_VERSION}
+        </strong>
+        <small role="status" className={error ? "folderError" : ""}>
+          {tr(messages[phase])}
+          {phase === "available" ? " " + version : ""}
+        </small>
+      </span>
+      <Button
+        appearance={install ? "primary" : "secondary"}
+        icon={
+          busy ? (
+            <Spinner size="extra-tiny" />
+          ) : install ? (
+            <ArrowDownload20Regular />
+          ) : (
+            <ArrowClockwise20Regular />
+          )
+        }
+        disabled={busy || phase === "installed"}
+        onClick={run}
+      >
+        {tr(install ? "Обновить приложение" : "Проверить наличие обновлений")}
+      </Button>
+    </div>
+  );
+}

@@ -9,7 +9,9 @@
     "pack": "npm run build && cargo build --locked --release --manifest-path src-tauri/Cargo.toml && node pack.cjs",
     "smoke": "npm run pack -- --smoke",
     "catalog": "npm run smoke",
-    "demo": "npm run build && node tools/demo.cjs"
+    "demo": "npm run build && node tools/demo.cjs",
+    "update:key": "node tools/release.cjs generate",
+    "update:sign": "npm run pack && node tools/release.cjs sign"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.75.3",

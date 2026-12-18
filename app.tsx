@@ -1,5 +1,6 @@
 import { switchLanguage, type Locale } from "./language";
 import { ScaleSettings, restoreScale } from "./ScaleSettings";
+import { useUpdates } from "./Updates";
 import { LocalLanguage24Regular } from "@fluentui/react-icons";
 import { tr, language } from "./language";
 import { CacheSettings } from "./CacheSettings";
@@ -734,6 +735,7 @@ function App() {
     search("");
     window.scrollTo(0, 0);
   }
+  const updates = useUpdates(record);
   const [stage, setStage] = useState("fetch");
   const stages: Record<string, string> = {
     fetch: "Получаем актуальный каталог…",
@@ -873,7 +875,9 @@ function App() {
           </nav>
           <div className="foot">
             <small>
-              {catalog?.demo ? tr("Демонстрация") : tr("Версия 0.2.0")}
+              {catalog?.demo
+                ? tr("Демонстрация")
+                : tr("Версия") + " " + APP_VERSION}
             </small>
             {themeButton}
           </div>
@@ -1023,53 +1027,63 @@ function App() {
             ))}
           {page === 2 && (
             <section className="settings stack">
-              <Card className="localePanel">
+              <Card className="interfacePanel">
                 <h2>
                   <LocalLanguage24Regular />
-                  <label htmlFor="locale">{tr("Язык приложения")}</label>
+                  {tr("Интерфейс")}
                 </h2>
-                <Select
-                  id="locale"
-                  value={locale}
-                  onChange={(_, data) => {
-                    const next = data.value === "en" ? "en" : "ru";
-                    switchLanguage(next);
-                    chooseLocale(next);
-                    filter((prev) => ({ ...prev, selected: [] }));
-                    warn({});
-                  }}
-                >
-                  <option value="ru">Русский</option>
-                  <option value="en">English</option>
-                </Select>
+                <div className="settingRow">
+                  <label htmlFor="locale">{tr("Язык")}</label>
+                  <Select
+                    id="locale"
+                    value={locale}
+                    onChange={(_, data) => {
+                      const next = data.value === "en" ? "en" : "ru";
+                      switchLanguage(next);
+                      chooseLocale(next);
+                      filter((prev) => ({ ...prev, selected: [] }));
+                      warn({});
+                    }}
+                  >
+                    <option value="ru">Русский</option>
+                    <option value="en">English</option>
+                  </Select>
+                </div>
+                <ScaleSettings />
               </Card>
-              <ScaleSettings />
-              {!catalog?.demo && (
-                <Card className="folderPanel">
-                  <Folder20Regular />
-                  <div className="folderText">
-                    <h2>{tr("Папка игры")}</h2>
-                    <p title={library.folder}>
-                      {library.folder || tr("Папка не выбрана")}
-                    </p>
-                    <small
-                      role="status"
-                      className={warnings[2] ? "folderError" : ""}
-                    >
-                      {gameMessage ||
-                        warnings[2] ||
-                        tr(
-                          "Выберите папку, в которой установлены Аллоды Онлайн.",
-                        )}
-                    </small>
-                  </div>
-                  <Button disabled={blocked} onClick={choose}>
-                    {tr("Выбрать папку")}
-                  </Button>
-                </Card>
-              )}
               <CacheSettings loading={busy} />
-              <ExportLogs journal={journal} />
+              <Card className="systemPanel">
+                <h2>
+                  <Settings24Regular />
+                  {tr("Системное")}
+                </h2>
+                {!catalog?.demo && (
+                  <div className="folderPanel">
+                    <Folder20Regular />
+                    <div className="folderText">
+                      <strong>{tr("Папка игры")}</strong>
+                      <p title={library.folder}>
+                        {library.folder || tr("Папка не выбрана")}
+                      </p>
+                      <small
+                        role="status"
+                        className={warnings[2] ? "folderError" : ""}
+                      >
+                        {gameMessage ||
+                          warnings[2] ||
+                          tr(
+                            "Выберите папку, в которой установлены Аллоды Онлайн.",
+                          )}
+                      </small>
+                    </div>
+                    <Button disabled={blocked} onClick={choose}>
+                      {tr("Выбрать папку")}
+                    </Button>
+                  </div>
+                )}
+                <ExportLogs journal={journal} />
+                {updates}
+              </Card>
             </section>
           )}
         </main>

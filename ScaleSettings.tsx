@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Card, Select } from "@fluentui/react-components";
-import { ZoomIn24Regular } from "@fluentui/react-icons";
+import { Select } from "@fluentui/react-components";
+
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "./language";
 
@@ -43,11 +43,9 @@ export function ScaleSettings() {
     }
   }
   return (
-    <Card className="scalePanel">
-      <h2>
-        <ZoomIn24Regular />
-        <label htmlFor="ui-scale">{tr("Масштаб интерфейса")}</label>
-      </h2>
+    <div className="settingRow">
+      <label htmlFor="ui-scale">{tr("Масштаб")}</label>
+
       <Select
         id="ui-scale"
         value={String(value)}
@@ -65,6 +63,6 @@ export function ScaleSettings() {
           {tr("Не удалось изменить масштаб.")}
         </small>
       )}
-    </Card>
+    </div>
   );
 }

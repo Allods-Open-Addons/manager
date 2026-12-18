@@ -27,7 +27,7 @@ function load(): ReturnType<typeof event>[] {
 }
 export function useJournal() {
   const [rows, write] = useState(() => [
-    event(tr("Запуск"), "Allods Open Addons 0.2.0"),
+    event(tr("Запуск"), "Allods Open Addons " + APP_VERSION),
     ...load(),
   ]);
   const [volatile, setVolatile] = useState(false);

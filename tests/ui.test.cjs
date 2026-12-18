@@ -106,6 +106,11 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   let cache = { limit: { amount: 250, unit: "MB" }, used: 2 * 1024 * 1024 };
   w.__TAURI_INTERNALS__ = {
     invoke: async (command, args) => {
+      if (command === "manager_update")
+        return {
+          status: args.install ? "simulated" : "available",
+          version: "0.3.0",
+        };
       if (command === "cache_settings") {
         if (args.limit) cache.limit = args.limit;
         if (args.clear) cache.used = 0;
@@ -118,6 +123,13 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   const exportButton = await element(".exportLogs button");
   assert.equal(exportButton.textContent, "Выгрузить логи приложения");
   assert.equal(w.document.querySelector(".journal,.logPanel"), null);
+  const update = await element(".systemPanel .updateRow button");
+  update.click();
+  await delay(50);
+  assert.match(w.document.querySelector(".updateRow").textContent, /0\.3\.0/);
+  update.click();
+  await delay(50);
+  assert.ok(!update.disabled);
   const scale = await element("select#ui-scale");
   assert.equal(scale.value, "100");
   scale.value = "125";
@@ -135,7 +147,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   assert.equal(buttons[1].textContent, "Catalog");
   assert.equal(
     w.document.querySelector('label[for="ui-scale"]').textContent,
-    "Interface scale",
+    "Scale",
   );
   assert.equal(scale.value, "125");
   assert.equal(exportButton.textContent, "Export app logs");

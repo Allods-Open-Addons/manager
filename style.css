@@ -1014,7 +1014,8 @@ header > div:first-child {
   flex: 1;
 }
 .app .settings {
-  gap: 20px;
+  max-width: 960px;
+  gap: 16px;
 }
 .app .settings .fui-Card {
   padding: 20px;
@@ -1024,6 +1025,7 @@ header > div:first-child {
 .app .settings .folderPanel {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 154px;
+  gap: 12px;
   align-items: center;
 }
 .folderPanel > svg {
@@ -1115,18 +1117,51 @@ body {
   line-height: 20px;
 }
 
-.app .settings .localePanel,
-.app .settings .scalePanel {
+.settingRow,
+.updateRow {
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) 154px;
+  gap: 12px;
 }
-.localePanel svg,
-.scalePanel svg {
+.settingRow label {
+  font-weight: 500;
+}
+.settings h2 svg {
   width: 20px;
   height: 20px;
 }
-
+.settingRow small {
+  grid-column: 1/-1;
+}
+.systemPanel .exportLogs,
+.systemPanel .updateRow {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.updateRow {
+  grid-template-columns: minmax(0, 1fr) 275px;
+}
+.updateRow > span {
+  display: grid;
+  gap: 4px;
+}
+.updateRow small {
+  min-height: 20px;
+  color: var(--mut);
+}
+.updateRow button {
+  width: 100%;
+  min-height: 32px;
+}
+@container (max-width:670px) {
+  .updateRow {
+    grid-template-columns: 1fr;
+  }
+  .updateRow button {
+    width: 275px;
+  }
+}
 body,
 body * {
   user-select: none;
@@ -1235,24 +1270,6 @@ img.artwork.failed {
   }
   .tools.libraryTools {
     max-width: 800px;
-  }
-  .app .settings {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    max-width: 2100px;
-    align-items: start;
-  }
-  .settings .scalePanel,
-  .settings .localePanel,
-  .settings .folderPanel {
-    grid-column: 1;
-  }
-  .settings .cachePanel {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .settings .exportLogs {
-    grid-column: 2;
-    grid-row: 3;
   }
   .catalogList {
     grid-template-columns: repeat(auto-fill, minmax(860px, 1fr));

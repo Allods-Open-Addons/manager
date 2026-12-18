@@ -6,6 +6,7 @@ mod demo;
 mod library;
 mod store;
 mod trust;
+mod update;
 
 use anyhow::{Result, ensure};
 use catalog::Inventory;
@@ -271,6 +272,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            update::manager_update,
             set_ui_scale,
             cache::cache_settings,
             game_state,

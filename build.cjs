@@ -7,7 +7,10 @@ esbuild.buildSync({
   bundle: true,
   minify: true,
   legalComments: "external",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    APP_VERSION: JSON.stringify(require("./package.json").version),
+    "process.env.NODE_ENV": '"production"',
+  },
   outfile: "web/ui/app.js",
   target: "es2020",
 });
