@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 use std::{fs, path::PathBuf};
-fn home() -> Result<PathBuf> {
+pub fn home() -> Result<PathBuf> {
     let p = PathBuf::from(
         std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("No LocalAppData"))?,
     )

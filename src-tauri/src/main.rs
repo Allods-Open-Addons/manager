@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod cache;
 mod catalog;
 mod library;
 mod store;
@@ -97,7 +98,7 @@ async fn scan(state: Shared, choose: bool) -> Result<Value> {
         let folder = if choose {
             library::guard(library::state())?;
             let Some(folder) = rfd::FileDialog::new()
-                .set_title("Выберите папку Аллодов Онлайн")
+                .set_title("Р’С‹Р±РµСЂРёС‚Рµ РїР°РїРєСѓ РђР»Р»РѕРґРѕРІ РћРЅР»Р°Р№РЅ")
                 .pick_folder()
             else {
                 return Ok(Value::Null);
@@ -142,7 +143,7 @@ async fn export_log(content: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
         ensure!(content.len() <= 2_000_000, "Log too large");
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Текстовый файл", &["txt"])
+            .add_filter("РўРµРєСЃС‚РѕРІС‹Р№ С„Р°Р№Р»", &["txt"])
             .set_file_name("Allods-Open-Addons.txt")
             .save_file()
         {
@@ -188,6 +189,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cache::cache_settings,
             game_state,
             catalog,
             library,
