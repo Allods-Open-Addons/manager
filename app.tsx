@@ -221,7 +221,7 @@ function Tag({ t, detail = false }: { t: string; detail?: boolean }) {
     if (detail) {
       setModal(null);
       go(1);
-      set({ ...defaults, selected: [t] });
+      set({ ...defaults, sort: f.sort, selected: [t] });
     } else
       set({
         selected: active
@@ -1071,7 +1071,9 @@ function App() {
                   }
                   action={
                     items.length ? (
-                      <Button onClick={() => set(defaults)}>
+                      <Button
+                        onClick={() => set({ ...defaults, sort: f.sort })}
+                      >
                         {tr("Сбросить фильтры")}
                       </Button>
                     ) : null

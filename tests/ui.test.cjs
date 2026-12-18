@@ -305,3 +305,61 @@ test("demo updates one or all and reinstalls without changing versions", async (
   assert.deepEqual(versions(), Array(3).fill("1.2.3"));
   assert.ok(update.disabled && !reinstall.disabled);
 });
+
+test("demo sorting with search, author, tags, details and empty results", async (t) => {
+  const items = ["A", "B", "C", "D", "E"].map((i, n) => ({
+    ...addon,
+    i,
+    name: "Test " + i,
+    author: i === "D" ? "Other" : "Someone",
+    tags: i === "E" ? ["карта"] : ["чат", "карта"],
+    downloads: 100 - n,
+    addedAt: "2026-01-0" + [2, 3, 1, 4, 5][n],
+    updatedAt: "2026-02-0" + [2, 1, 3, 4, 5][n],
+  }));
+  const { w, element, errors } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({ serial: 1, demo: true, items }),
+    library: async () => ({ items: [] }),
+  });
+  const select = async (label, value) => {
+    const el = await element('select[aria-label="' + label + '"]');
+    el.value = value;
+    el.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await delay(45);
+  };
+  const search = async (value) => {
+    const el = await element('input[aria-label="Поиск аддонов"]');
+    Object.getOwnPropertyDescriptor(
+      w.HTMLInputElement.prototype,
+      "value",
+    ).set.call(el, value);
+    el.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await delay(45);
+  };
+  const order = () =>
+    Array.from(w.document.querySelectorAll(".tile .identity strong"), (el) =>
+      el.textContent.slice(-1),
+    ).join("");
+  await element(".tile");
+  await select("Автор", "Someone");
+  await search("Test");
+  (await element('.tile .tagSlots [title="чат"]')).click();
+  await delay(50);
+  assert.equal(order(), "ABC");
+  await select("Сортировка", "updatedAt");
+  assert.equal(order(), "CAB");
+  await select("Сортировка", "addedAt");
+  assert.equal(order(), "BAC");
+  (await element(".tile .cover")).click();
+  (await element('.detailMedia [title="чат"]')).click();
+  await delay(100);
+  const sort = await element('select[aria-label="Сортировка"]');
+  assert.equal(sort.value, "addedAt");
+  await search("missing");
+  (await element(".blankState button")).click();
+  await delay(50);
+  assert.equal(sort.value, "addedAt");
+  assert.equal(order(), "EDBAC");
+  assert.deepEqual(errors, []);
+});

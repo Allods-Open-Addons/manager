@@ -509,13 +509,23 @@ pub async fn demo_catalog(progress: impl Fn(&str)) -> Result<(V, Inventory)> {
             serial: 0,
         });
         inv.source = Some(src.clone());
+        let now = Utc::now();
+        let date = |days: usize| (now - chrono::Duration::days(days as i64)).to_rfc3339();
         for (i, mut a) in index.into_iter().enumerate() {
             ensure!(a["id"] == i.to_string(), "Invalid demo ID");
-            let days = if i % 6 == 0 { i % 12 } else { 30 + i };
-            let date =
-                |days: usize| (Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
-            a["addedAt"] = date(days).into();
-            a["release"]["updatedAt"] = date(if i % 6 == 1 { i % 11 } else { days / 2 }).into();
+            // Vary activity independently of popularity, even within one tag or author.
+            let added = if i % 6 == 0 {
+                (i / 6 * 5) % 14
+            } else {
+                30 + (i * 137) % 401
+            };
+            let updated = match i % 6 {
+                0 => added,
+                1 => (i / 6 * 9) % 14,
+                _ => 14 + (i * 89 + 41) % (added - 13),
+            };
+            a["addedAt"] = date(added).into();
+            a["release"]["updatedAt"] = date(updated).into();
             items.push(inv.index(a)?);
         }
     }
