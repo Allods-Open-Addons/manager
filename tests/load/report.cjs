@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const base = "work/load/";
+const base = "dist/load/";
 const lines = (f) =>
   fs
     .readFileSync(base + f, "utf8")

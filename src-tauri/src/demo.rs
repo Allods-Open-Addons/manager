@@ -92,7 +92,7 @@ pub fn start(app: &tauri::AppHandle) {
             .set_title("Allods Open Addons - Automated load test");
         app.get_webview_window("main")
             .unwrap()
-            .eval(include_str!("../../tools/load.js"))
+            .eval(include_str!("../../tests/load/load.js"))
             .unwrap();
     }
 }

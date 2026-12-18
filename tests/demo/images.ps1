@@ -19,7 +19,7 @@ $promos=@(Get-ChildItem ../Addons/*/release/promo/*.png | Sort-Object Length)
 $icons=@(Get-ChildItem ../Addons -Recurse -File -Filter *.png | Where-Object {$_.Length -lt 10000 -and $_.Length -gt 900 -and [BitConverter]::ToUInt32([IO.File]::ReadAllBytes($_.FullName),16) -in 536870912,1073741824} | Sort-Object Name -Unique)
 "$($promos.Count) promos, $($icons.Count) icons"
 if($promos.Count -lt 25 -or !$icons.Count){throw "Missing images in ../Addons"}
-$dir=New-Item -Force -ItemType Directory work/load/data
+$dir=New-Item -Force -ItemType Directory dist/load/data
 for($i=0;$i -lt 400;$i++){
  $icon=Get-Thumbnail $icons[$i%$icons.Count].FullName 256
  $cover=Get-Thumbnail $promos[$i%25].FullName (368+[math]::Floor($i/25))
@@ -31,5 +31,5 @@ for($i=0;$i -lt 400;$i++){
 }
 Get-ChildItem $dir | Measure-Object Length -Sum
 
-$original=New-Item -ItemType Directory -Force work/load/original
+$original=New-Item -ItemType Directory -Force dist/load/original
 for($i=0;$i -lt 5;$i++){[IO.File]::WriteAllText((Join-Path $original "$i.txt"),[Convert]::ToBase64String([IO.File]::ReadAllBytes($promos[$i].FullName)))}

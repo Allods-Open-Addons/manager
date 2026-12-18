@@ -3,7 +3,7 @@
   "identifier": "org.allodsopenaddons.manager",
   "version": "0.2.0",
   "build": {
-    "frontendDist": "../web/ui"
+    "frontendDist": "../dist/ui"
   },
   "app": {
     "windows": [

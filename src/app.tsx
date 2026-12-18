@@ -1,4 +1,4 @@
-import { useDemoActions } from "./demoActions";
+import { useDemoActions } from "./demo/actions";
 import { Automation, automation } from "./Automation";
 import {
   preferences,

@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const { JSDOM } = require("jsdom");
-const { filterItems, defaults, fmt } = require("../web/model.cjs");
+const { filterItems, defaults, fmt } = require("../dist/tests/model.cjs");
 const { setTimeout: delay } = require("node:timers/promises");
 const addon = {
   name: "Example",
@@ -36,7 +36,7 @@ test("filter tags, author and short download counts", () => {
   assert.equal(fmt(null), "—");
 });
 async function mount(t, manager) {
-  const w = new JSDOM(await fs.readFile("index.html", "utf8"), {
+  const w = new JSDOM(await fs.readFile("dist/ui/index.html", "utf8"), {
     runScripts: "outside-only",
     pretendToBeVisual: true,
     url: "https://example.invalid/",
@@ -65,7 +65,7 @@ async function mount(t, manager) {
       items: [{ name: "Local", id: "abc" }],
     }),
   };
-  w.eval(await fs.readFile("web/ui/app.js", "utf8"));
+  w.eval(await fs.readFile("dist/ui/app.js", "utf8"));
   async function element(selector) {
     for (let i = 0; i < 60; i++) {
       const node = w.document.querySelector(selector);

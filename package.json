@@ -3,13 +3,13 @@
   "private": true,
   "version": "0.2.0",
   "scripts": {
-    "build": "tsc --noEmit && node build.cjs",
-    "test": "npm run build && node --test tests/ui.test.cjs && cargo test --locked --release --manifest-path src-tauri/Cargo.toml",
+    "build": "tsc --noEmit && node tools/build.cjs",
+    "test": "npm run build -- --test && node --test tests/ui.test.cjs && cargo test --locked --release --manifest-path src-tauri/Cargo.toml",
     "start": "npm run build && cargo run --locked --release --manifest-path src-tauri/Cargo.toml",
-    "pack": "npm run build && cargo build --locked --release --manifest-path src-tauri/Cargo.toml && node pack.cjs",
+    "pack": "npm run build && cargo build --locked --release --manifest-path src-tauri/Cargo.toml && node tools/pack.cjs",
     "smoke": "npm run pack -- --smoke",
     "catalog": "npm run smoke",
-    "demo": "npm run build && node tools/demo.cjs",
+    "demo": "npm run build && node tests/demo/demo.cjs",
     "update:key": "node tools/release.cjs generate",
     "update:sign": "npm run pack && node tools/release.cjs sign"
   },

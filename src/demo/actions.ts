@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import type { AddonData, LibraryData } from "./bridge";
-import { tr } from "./language";
+import type { AddonData, LibraryData } from "../bridge";
+import { tr } from "../language";
 
 // Keep simulated installations across scans and page changes for this session.
 export function useDemoActions(

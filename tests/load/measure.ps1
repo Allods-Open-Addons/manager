@@ -1,6 +1,6 @@
 param([ValidateSet('cached','full-cache','lazy','full-lazy')][string]$case='cached')
 $ErrorActionPreference='Stop'
-$env:BENCH_HOME=(Resolve-Path work/load).Path
+$env:BENCH_HOME=(Resolve-Path dist/load).Path
 $arguments=@('--load-test')
 if ($case -like 'full*'){$arguments+='--full'}
 $events=Join-Path (Resolve-Path dist/demo) 'events.txt'
@@ -35,7 +35,7 @@ while(!$p.HasExited){
  }
  Start-Sleep -Milliseconds 120
 }
-}finally{$log.Close();Copy-Item $events "work/load/$case.txt"}
+}finally{$log.Close();Copy-Item $events "dist/load/$case.txt"}
 $p.WaitForExit()
 "exit $($p.ExitCode)"
 

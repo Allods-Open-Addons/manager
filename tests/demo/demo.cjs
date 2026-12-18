@@ -3,7 +3,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
-const root = path.resolve("work/load");
+const root = path.resolve("dist/load");
 const dest = path.resolve("dist/demo");
 const full = process.argv.includes("--full");
 const out = path.join(dest, full ? "full" : "data");
@@ -12,7 +12,7 @@ if (
   !fs.existsSync(path.join(root, "data", "399.json")) ||
   (full && !fs.existsSync(path.join(root, "original", "4.txt")))
 )
-  execFileSync("pwsh", ["-NoProfile", "-File", "tools/images.ps1"], {
+  execFileSync("pwsh", ["-NoProfile", "-File", "tests/demo/images.ps1"], {
     stdio: "inherit",
   });
 const themes = [
