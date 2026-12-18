@@ -7,7 +7,15 @@ pub fn home() -> Result<PathBuf> {
     let p = PathBuf::from(
         std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("No LocalAppData"))?,
     )
-    .join("Allods Open Addons");
+    .join(if cfg!(feature = "demo") {
+        if std::env::args().any(|a| a == "--load-test") {
+            "Allods Open Addons Benchmark"
+        } else {
+            "Allods Open Addons Demo"
+        }
+    } else {
+        "Allods Open Addons"
+    });
     fs::create_dir_all(&p)?;
     Ok(p)
 }

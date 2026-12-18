@@ -8,18 +8,19 @@
     "start": "npm run build && cargo run --locked --release --manifest-path src-tauri/Cargo.toml",
     "pack": "npm run build && cargo build --locked --release --manifest-path src-tauri/Cargo.toml && node pack.cjs",
     "smoke": "npm run pack -- --smoke",
-    "catalog": "npm run smoke"
+    "catalog": "npm run smoke",
+    "demo": "npm run build && node tools/demo.cjs"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.75.3",
     "@fluentui/react-icons": "^2.0.348",
+    "@tauri-apps/api": "^2.13.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
-    "remark-gfm": "^4.0.1",
-    "@tauri-apps/api": "^2.13.0"
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.33",

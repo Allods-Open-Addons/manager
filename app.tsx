@@ -629,7 +629,9 @@ function App() {
       tr("Каталог"),
       result.error
         ? tr("Не удалось получить и проверить каталог")
-        : tr("Проверен каталог №") +
+        : result.demo
+          ? tr("Демонстрационный каталог") + " · " + result.items.length
+          : tr("Проверен каталог №") +
             result.serial +
             tr(" · Подписи проверены · Аддонов ") +
             result.items.length,
@@ -741,7 +743,9 @@ function App() {
             })}
           </nav>
           <div className="foot">
-            <small>{tr("Версия 0.2.0")}</small>
+            <small>
+              {catalog?.demo ? tr("Демонстрация") : tr("Версия 0.2.0")}
+            </small>
             {themeButton}
           </div>
         </aside>
@@ -914,28 +918,30 @@ function App() {
                   <option value="en">English</option>
                 </Select>
               </Card>
-              <Card className="folderPanel">
-                <Folder20Regular />
-                <div className="folderText">
-                  <h2>{tr("Папка игры")}</h2>
-                  <p title={library.folder}>
-                    {library.folder || tr("Папка не выбрана")}
-                  </p>
-                  <small
-                    role="status"
-                    className={warnings[2] ? "folderError" : ""}
-                  >
-                    {gameMessage ||
-                      warnings[2] ||
-                      tr(
-                        "Выберите папку, в которой установлены Аллоды Онлайн.",
-                      )}
-                  </small>
-                </div>
-                <Button disabled={blocked} onClick={choose}>
-                  {tr("Выбрать папку")}
-                </Button>
-              </Card>
+              {!catalog?.demo && (
+                <Card className="folderPanel">
+                  <Folder20Regular />
+                  <div className="folderText">
+                    <h2>{tr("Папка игры")}</h2>
+                    <p title={library.folder}>
+                      {library.folder || tr("Папка не выбрана")}
+                    </p>
+                    <small
+                      role="status"
+                      className={warnings[2] ? "folderError" : ""}
+                    >
+                      {gameMessage ||
+                        warnings[2] ||
+                        tr(
+                          "Выберите папку, в которой установлены Аллоды Онлайн.",
+                        )}
+                    </small>
+                  </div>
+                  <Button disabled={blocked} onClick={choose}>
+                    {tr("Выбрать папку")}
+                  </Button>
+                </Card>
+              )}
               <CacheSettings loading={busy} />
               <ExportLogs journal={journal} />
             </section>

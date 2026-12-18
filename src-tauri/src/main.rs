@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 mod cache;
 mod catalog;
+#[cfg(feature = "demo")]
+mod demo;
 mod library;
 mod store;
 mod trust;
@@ -23,13 +25,26 @@ fn smoke() -> bool {
     std::env::args().any(|a| a == "--smoke")
 }
 #[tauri::command]
-fn ready(app: tauri::AppHandle, success: bool) {
+fn ready(app: tauri::AppHandle, success: bool, label: Option<String>) {
+    #[cfg(feature = "demo")]
+    {
+        if let Some(label) = label {
+            demo::phase(app, label);
+            return;
+        }
+        demo::start(&app);
+    }
+    #[cfg(not(feature = "demo"))]
+    let _ = label;
     if smoke() {
         app.exit(if success { 0 } else { 1 });
     }
 }
 #[tauri::command]
 async fn game_state() -> &'static str {
+    if cfg!(feature = "demo") {
+        return "closed";
+    }
     tauri::async_runtime::spawn_blocking(library::state)
         .await
         .unwrap_or("unknown")
@@ -38,7 +53,17 @@ async fn game_state() -> &'static str {
 async fn catalog(app: tauri::AppHandle) -> Value {
     let state = app.state::<Shared>();
     let _permit = state.refresh.lock().await;
-    match catalog::refresh().await {
+    let result = {
+        #[cfg(feature = "demo")]
+        {
+            catalog::demo_catalog().await
+        }
+        #[cfg(not(feature = "demo"))]
+        {
+            catalog::refresh().await
+        }
+    };
+    match result {
         Ok((response, inventory)) => {
             *state.current.lock().await = Arc::new(inventory);
             response
@@ -92,6 +117,11 @@ fn discard_stale_scan() {
 }
 
 async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
+    #[cfg(feature = "demo")]
+    if cfg!(feature = "demo") {
+        let inv = state.current.lock().await;
+        return Ok(demo::library(&inv));
+    }
     let gate = state.clone();
     let _permit = gate.scanner.lock().await;
     tauri::async_runtime::spawn_blocking(move || -> Result<Value> {
@@ -212,6 +242,9 @@ fn main() {
                     handle.exit(2);
                 });
             } else {
+                if cfg!(feature = "demo") {
+                    window.set_title("Allods Open Addons · Demo")?;
+                }
                 window.show()?;
             }
             Ok(())
@@ -225,6 +258,17 @@ fn main() {
             export_log,
             ready
         ])
-        .run(tauri::generate_context!())
+        .run({
+            let mut context = tauri::generate_context!();
+            if cfg!(feature = "demo") {
+                context.config_mut().identifier = if std::env::args().any(|a| a == "--load-test") {
+                    "org.allodsopenaddons.benchmark"
+                } else {
+                    "org.allodsopenaddons.demo"
+                }
+                .into();
+            }
+            context
+        })
         .expect("Cannot start Manager");
 }

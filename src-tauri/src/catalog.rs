@@ -48,6 +48,21 @@ impl Source {
         Ok(Some(data))
     }
     async fn get(&self, name: &str, max: usize) -> Result<Vec<u8>> {
+        #[cfg(feature = "demo")]
+        if self.serial == 0 {
+            let i = name
+                .strip_prefix("resources-")
+                .and_then(|s| s.strip_suffix(".json"))
+                .context("Demo file")?
+                .parse::<usize>()?;
+            ensure!(i < 400, "Demo range");
+            let file = crate::demo::dir()?.join(format!("{i}.json"));
+            return tokio::task::spawn_blocking(move || {
+                ensure!(fs::metadata(&file)?.len() <= max as u64, "size");
+                Ok::<_, anyhow::Error>(fs::read(file)?)
+            })
+            .await?;
+        }
         self.request(name, max)
             .await?
             .with_context(|| format!("Missing {name}"))
@@ -424,4 +439,53 @@ mod tests {
         assert!(card(&entry, &resource, &HashSet::from([current]), &mut filtered).is_err());
         Ok(())
     }
+}
+
+#[cfg(feature = "demo")]
+pub async fn demo_catalog() -> Result<(V, Inventory)> {
+    let mut inv = Inventory {
+        expires: i64::MAX,
+        ..Default::default()
+    };
+    let mut items = vec![];
+    if !crate::demo::empty() {
+        let dir = crate::demo::dir()?;
+        let index: Vec<V> = serde_json::from_slice(&fs::read(dir.join("catalog.json"))?)?;
+        ensure!(index.len() == 400, "Expected 400 entries");
+        let epoch = generation().await;
+        let src = Arc::new(Source {
+            client: Client::new(),
+            serial: 0,
+        });
+        inv.source = Some(src.clone());
+        let jobs = index.into_iter().enumerate().map(|(i, mut a)| {
+            let src = src.clone();
+            async move {
+                ensure!(a["id"] == i.to_string(), "Invalid demo ID");
+                let days = if i % 6 == 0 { i % 12 } else { 30 + i };
+                let date =
+                    |days: usize| (Utc::now() - chrono::Duration::days(days as i64)).to_rfc3339();
+                a["addedAt"] = date(days).into();
+                a["release"]["updatedAt"] = date(if i % 6 == 1 { i % 11 } else { days / 2 }).into();
+                let key = digest(&a["resources"])?;
+                let bytes = bundle(&src, &format!("resources-{i}.json"), &key[7..], epoch).await?;
+                tokio::task::spawn_blocking(move || -> Result<_> {
+                    let data: V = serde_json::from_slice(&bytes)?;
+                    let mut approved = Inventory::default();
+                    let view = card(&a, &data, &HashSet::new(), &mut approved)?;
+                    Ok((view, approved))
+                })
+                .await?
+            }
+        });
+        let mut pending = stream::iter(jobs).buffered(DOWNLOADS);
+        while let Some((view, approved)) = pending.try_next().await? {
+            items.push(view);
+            inv.versions.extend(approved.versions);
+            inv.images.extend(approved.images);
+        }
+    }
+    let mut response = json!({"serial":1,"demo":true});
+    response["items"] = V::Array(items);
+    Ok((response, inv))
 }

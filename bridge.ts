@@ -19,8 +19,8 @@ export interface AddonData {
   readme: string;
 }
 export type Catalog =
-  | { serial: number; items: AddonData[]; error?: false }
-  | { error: true; items?: never; serial?: never };
+  | { demo?: boolean; serial: number; items: AddonData[]; error?: false }
+  | { demo?: boolean; error: true; items?: never; serial?: never };
 export interface LibraryData {
   folder?: string;
   items: { id: string; name: string; version: string }[];

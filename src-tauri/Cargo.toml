@@ -32,3 +32,6 @@ rayon = "1"
 [profile.release]
 strip=true
 opt-level="s"
+
+[features]
+demo=[]
