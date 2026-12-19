@@ -34,6 +34,8 @@ const en: Record<string, string> = {
   "Переустановить все": "Reinstall all",
   "Переустановить текущие версии всех аддонов":
     "Reinstall all addons at their current versions",
+  "Будут установлены версии из каталога. Перед каждой установкой сохраним копию. При ошибке очередь остановится.":
+    "The catalog versions will be installed. Each add-on is backed up first. The queue stops on error.",
   "Обновить все": "Update all",
   Обновить: "Update",
   "Установлена последняя версия": "Up to date",

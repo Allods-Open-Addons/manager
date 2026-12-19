@@ -45,12 +45,36 @@ export function useInstall(
               ? "Переустановить"
               : "Обновить",
         );
+  const [batch, setBatch] = useState<{ label: string; rows: Request[] } | null>(
+    null,
+  );
+  const [progress, setProgress] = useState("");
+  const lock = React.useRef(false);
   async function run(request: Request) {
-    const { addon: a, from } = request;
-    if (blocked || active || !window.manager.install) return;
+    return execute([request]);
+  }
+  async function execute(rows: Request[]) {
+    if (blocked || lock.current || !window.manager.install) return;
+    lock.current = true;
+    setBatch(null);
     ask(null);
-    start(a.i);
     notify("");
+    try {
+      for (const [index, row] of rows.entries()) {
+        setProgress(row.addon.name + " · " + (index + 1) + " / " + rows.length);
+        start(row.addon.i);
+        if (!(await apply(row))) return;
+      }
+      if (rows.length > 1) notify(tr("Установлено") + " · " + rows.length);
+    } finally {
+      lock.current = false;
+      start(null);
+      setProgress("");
+    }
+  }
+  async function apply(request: Request) {
+    const { addon: a, from } = request;
+    if (!window.manager.install) return false;
     const description =
       a.name + " " + (from && from !== a.v ? from + " → " : "") + a.v;
     try {
@@ -68,6 +92,7 @@ export function useInstall(
       }));
       record(action(request), description);
       notify(tr("Установлено") + " · " + description);
+      return true;
     } catch (e) {
       const reason = tr(
         errors[String(e)] ??
@@ -75,8 +100,7 @@ export function useInstall(
       );
       notify(a.name + " · " + reason);
       record(action(request), description + " · " + reason, true);
-    } finally {
-      start(null);
+      return false;
     }
   }
   function button(addon: AddonData) {
@@ -113,54 +137,149 @@ export function useInstall(
       </span>
     );
   }
-  const prompt = confirmation && (
+  function toolbar(items: AddonData[]) {
+    const rows: Request[] = library.items.flatMap((row) => {
+      const addon = items.find((x) => x.i === row.id);
+      return addon && !library.conflicts?.includes(row.id)
+        ? [{ addon, from: row.version }]
+        : [];
+    });
+    const updates = rows.filter((r) => r.from !== r.addon.v);
+    return (
+      <>
+        <Button
+          disabled={!!blocked || !!active || !rows.length}
+          onClick={() => setBatch({ label: tr("Переустановить все"), rows })}
+        >
+          {tr("Переустановить все")}
+        </Button>
+        <Button
+          appearance="primary"
+          disabled={!!blocked || !!active || !updates.length}
+          onClick={() => setBatch({ label: tr("Обновить все"), rows: updates })}
+        >
+          {tr("Обновить все")} ({updates.length})
+        </Button>
+      </>
+    );
+  }
+  const prompt = batch ? (
     <Dialog
       open
       onOpenChange={(_, d) => {
-        if (!d.open) ask(null);
+        if (!d.open) setBatch(null);
       }}
     >
       <DialogSurface>
         <DialogBody>
           <DialogTitle>
-            {confirmation.replace
-              ? tr("Заменить файлы аддона?")
-              : confirmation.from === confirmation.addon.v
-                ? tr("Переустановить аддон?")
-                : tr("Обновить аддон?")}
+            {batch.label} ({batch.rows.length})
           </DialogTitle>
           <DialogContent>
-            <strong>
-              {confirmation.addon.name} ·{" "}
-              {confirmation.replace
-                ? tr("Неизвестная версия")
-                : confirmation.from}
-              {confirmation.from !== confirmation.addon.v
-                ? " → " + confirmation.addon.v
-                : ""}
-            </strong>
             <p>
-              {confirmation.replace &&
-                tr(
-                  "Подлинность текущих файлов не подтверждена. Они будут заменены версией из каталога.",
-                )}{" "}
-              {blocked ||
-                tr("Перед установкой сохраним копию аддона и его настроек.")}
+              {tr(
+                "Будут установлены версии из каталога. Перед каждой установкой сохраним копию. При ошибке очередь остановится.",
+              )}
             </p>
+            {batch.rows.map(({ addon, from }) => (
+              <div key={addon.i}>
+                {addon.name} · {from}
+                {from !== addon.v ? " → " + addon.v : ""}
+              </div>
+            ))}
+            {blocked}
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => ask(null)}>{tr("Отмена")}</Button>
+            <Button onClick={() => setBatch(null)}>{tr("Отмена")}</Button>
             <Button
               appearance="primary"
               disabled={!!blocked || !!active}
-              onClick={() => void run(confirmation)}
+              onClick={() => void execute(batch.rows)}
             >
-              {action(confirmation)}
+              {batch.label}
             </Button>
           </DialogActions>
         </DialogBody>
       </DialogSurface>
     </Dialog>
+  ) : (
+    confirmation && (
+      <Dialog
+        open
+        onOpenChange={(_, d) => {
+          if (!d.open) ask(null);
+        }}
+      >
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>
+              {confirmation.replace
+                ? tr("Заменить файлы аддона?")
+                : confirmation.from === confirmation.addon.v
+                  ? tr("Переустановить аддон?")
+                  : tr("Обновить аддон?")}
+            </DialogTitle>
+            <DialogContent>
+              <strong>
+                {confirmation.addon.name} ·{" "}
+                {confirmation.replace
+                  ? tr("Неизвестная версия")
+                  : confirmation.from}
+                {confirmation.from !== confirmation.addon.v
+                  ? " → " + confirmation.addon.v
+                  : ""}
+              </strong>
+              <p>
+                {confirmation.replace &&
+                  tr(
+                    "Подлинность текущих файлов не подтверждена. Они будут заменены версией из каталога.",
+                  )}{" "}
+                {blocked ||
+                  tr("Перед установкой сохраним копию аддона и его настроек.")}
+              </p>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => ask(null)}>{tr("Отмена")}</Button>
+              <Button
+                appearance="primary"
+                disabled={!!blocked || !!active}
+                onClick={() => void run(confirmation)}
+              >
+                {action(confirmation)}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
+    )
   );
-  return { button, prompt, status, active };
+  return {
+    button,
+    prompt,
+    status,
+    active,
+    progress,
+    toolbar,
+    individual(addon: AddonData, version: string) {
+      const label = action({ addon, from: version }) + " · " + addon.name;
+      return (
+        <Button
+          size="small"
+          title={label}
+          aria-label={label}
+          disabled={
+            !!blocked || !!active || library.conflicts?.includes(addon.i)
+          }
+          appearance={version !== addon.v ? "primary" : "subtle"}
+          onClick={() => ask({ addon, from: version })}
+        >
+          {active === addon.i ? (
+            <Spinner size="tiny" />
+          ) : (
+            action({ addon, from: version })
+          )}
+        </Button>
+      );
+    },
+  };
 }

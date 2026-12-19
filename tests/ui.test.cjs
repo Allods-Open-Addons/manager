@@ -464,3 +464,50 @@ test("running game disables manual installation", async (t) => {
   assert.ok(button.disabled);
   assert.match(button.parentElement.title, /Закройте игру/);
 });
+
+test("library batches run serially outside the search filter and stop on failure", async (t) => {
+  const items = ["A", "B", "C"].map((i) => ({
+    ...addon,
+    i,
+    name: i,
+    installName: i,
+  }));
+  const calls = [];
+  let running = 0,
+    peak = 0;
+  const { w, element } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({ serial: 1, items }),
+    library: async () => ({
+      folder: "test",
+      items: items.map((a) => ({
+        id: a.i,
+        name: a.name,
+        version: a.i === "C" ? a.v : "0.9.0",
+      })),
+    }),
+    install: async (id) => {
+      calls.push(id);
+      peak = Math.max(peak, ++running);
+      await delay(40);
+      running--;
+      return { error: id === "B" };
+    },
+  });
+  await element(".tile");
+  (await element("nav button")).click();
+  await element('.menuSlot [aria-label="Обновить · A"]');
+  await element('.menuSlot [aria-label="Переустановить · C"]');
+  const [all, updates] = w.document.querySelectorAll(".demoTools button");
+  assert.match(updates.textContent, /2/);
+  all.click();
+  const dialog = await element('[role="dialog"]');
+  assert.match(dialog.textContent, /0.9.0 → 1.2.3/);
+  assert.equal(calls.length, 0);
+  Array.from(dialog.querySelectorAll("button"))
+    .find((b) => b.textContent === "Переустановить все")
+    .click();
+  await element('.menuSlot [aria-label="Переустановить · A"]:enabled');
+  assert.equal(peak, 1);
+  assert.deepEqual(calls, ["A", "B"]);
+});

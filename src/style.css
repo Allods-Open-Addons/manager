@@ -1400,3 +1400,58 @@ img.artwork.failed {
     grid-area: 4/2/5/-1;
   }
 }
+
+.libraryTable.managed {
+  --fields: minmax(0, 1fr) 76px 96px 88px 86px 138px;
+  --separation: 10px;
+}
+.managed .library .menuSlot {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+}
+.managed .menuSlot button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+}
+@container (max-width:800px) {
+  .managed .libraryHead {
+    display: none;
+  }
+  .app .managed .entry.library {
+    height: 112px;
+    grid-template-columns: minmax(0, 1fr) 78px 76px 138px;
+    grid-template-rows: 46px 32px;
+    grid-template-areas: "name name name ver" "author downloads update menu";
+    padding-block: 12px;
+    gap: 6px;
+  }
+  .managed .library .identity {
+    grid-area: name;
+  }
+  .managed .library .version {
+    grid-area: ver;
+    text-align: right;
+  }
+  .managed .library .author {
+    grid-area: author;
+  }
+  .managed .library .downloads {
+    grid-area: downloads;
+  }
+  .managed .library .updateSlot {
+    grid-area: update;
+  }
+  .managed .library .menuSlot {
+    grid-area: menu;
+  }
+}
+@container (max-width:460px) {
+  .app .managed .entry.library {
+    height: 150px;
+    grid-template-columns: minmax(0, 1fr) 78px 138px;
+    grid-template-rows: 46px 32px 32px;
+    grid-template-areas: "name name name" "author downloads ver" "update update menu";
+  }
+}
