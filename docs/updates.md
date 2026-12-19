@@ -50,30 +50,83 @@ approved signing code can use both secrets. Review changes to the
 workflow and `tools/release.cjs` before approval. Keep the build job
 separate from the signing job. Do not upload the private key as an artifact.
 
-## Prepare a release on GitHub
+## Configure release preparation
 
-1. For a new version, set the same stable version in `package.json`,
-   `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`.
-   Update `package-lock.json` and `src-tauri/Cargo.lock`.
-2. Run `npm run check`. Review the changes. Merge them into `main`.
-3. In **Actions**, select **Windows** and **Run workflow**.
-   Select `main`. Select **Sign the Windows build and create a draft release**.
-4. Wait for the Windows checks and build. Verify the commit and approve
-   the deployment. The signing job stops if the branch has changed or
-   the key does not match. Start a new run if necessary.
-5. Open the draft release. Check the tag `vX.Y.Z`, target commit,
-   release notes, and both files in the table below.
-6. Check the SHA-256 hash of the downloaded executable against the JSON
-   file. Publish the release as the latest stable release only after review.
+1. Register a private GitHub App for the organization. Disable the webhook.
+   Grant read and write access to Contents and Pull requests. Add write access
+   to Workflows only to include changes to workflow files.
+2. Install the app only on `Allods-Open-Addons/manager`.
+3. Create the `release-preparation` environment. Allow only the branch `main`.
+   Add the numeric App ID as the environment variable `MANAGER_APP_ID`.
+   Generate a private key. Put the complete PEM file in the environment
+   secret `MANAGER_APP_KEY`. Keep the signing keys in `publication`.
+4. Require a pull request, a current base and the GitHub Actions check
+   `Release entry` for `main`. Block tag updates and deletions for `v*`.
+   Keep merge commits enabled. Use **Create a merge commit** for release PRs.
+
+## Select changes
+
+Create a branch from main. Keep all version fields unchanged. Open a PR to
+main. Add the `release` label when it is ready. The CI workflow runs the UI
+and Rust tests in parallel. A source PR gets the `Source entry` check.
+The missing `Release entry` check prevents a direct merge. The selection
+uses the CI workflow result at the head SHA, not the branch protection state.
+
+| Branch | Automatic change |
+| --- | --- |
+| `feature/*` | Minor |
+| `fix/*`, `performance/*`, `refactor/*`, `ci/*` | Patch |
+| `docs/*`, `test/*`, `tests/*` | None |
+
+1. Open **Actions → Prepare Release**. Use main and keep Preview enabled.
+2. Review selected PRs, exclusions, conflicts and the proposed version.
+   The largest bump applies once. Select major explicitly for a major release.
+   Only open, non-draft PRs in this repository with successful CI qualify.
+3. Run again with Preview disabled. Each run takes a new snapshot.
+   Inspect the list and commit IDs in `.github/release.json` on the new PR.
+   The bot merges the selected heads in PR number order, runs npm version
+   without scripts or a tag, updates Cargo and Tauri, and adds release notes.
+   Resolve conflicts on the source branches and repeat preparation.
+4. For a fast-track patch enter one green `fix/*` PR number in Hotfix.
+   This selects only that fix and creates `hotfix/X.Y.Z` without a label.
+5. Check the integrated PR. Do not add other changes to it. If main moves,
+   close the obsolete PR and remove its temporary branch after review.
+   Prepare a new selection from main. New commits on a source branch are
+   excluded unless you prepare again. If a branch was pushed but the PR
+   could not open, inspect it and open the PR from that branch.
+6. For a stable release, merge the integrated PR into main. GitHub can mark
+   the source PRs merged when their commits reach main. Check linked issues.
+   A change without a version bump does not build a release.
+
+## Test a release candidate
+
+Before merging the release PR, wait for its CI checks. Run **Actions →
+Release** from main with the release PR number in `rc_pr`. The workflow
+creates a separate `rc/X.Y.Z-rc.N` commit with the next unused number.
+The release branch keeps its stable version. Review the draft as below.
+Keep **Pre-release** selected. Do not set the candidate as Latest.
+Use a separate copy of the executable to test it. Stable clients reject
+prerelease versions. The final build has a different version and signature.
+
+## Sign and publish
+
+The Release workflow runs automatically on a version change in main.
+It skips an existing tag or draft. To retry a missed stable run, dispatch
+Release on main and leave `rc_pr` blank. For a failed signing job use
+**Re-run failed jobs** while the seven-day artifact is available.
+A new RC dispatch allocates a new number.
+
+1. Check the source revision and the Windows smoke test. Approve
+   `publication`. The job checks the tested executable digest before signing.
+2. Verify the draft, source commit, version, release notes and both assets.
+   Check the signature and the SHA-256 hash. Publish a stable draft as Latest.
+   GitHub creates the tag at publication. Do not move a published tag.
+3. Test the update from the previous version. Confirm the path and settings.
 
 | File | Contents |
 | --- | --- |
-| `manager-windows-x64.exe` | Portable executable |
-| `manager-windows-x64.json` | Version, SHA-256 hash, and Ed25519 signature |
-
-A push or a pull request runs the checks and the Windows build. It cannot
-start the signing job. The manual run creates a draft. Users cannot get an
-update from this draft.
+| `manager-windows-x64.exe` | Tested portable executable |
+| `manager-windows-x64.json` | Version, SHA-256 hash and Ed25519 signature |
 
 ## Prepare the files locally
 

@@ -118,7 +118,7 @@ async function main() {
   }
   if (!pinned) throw Error("Configure the public key before building.");
   if (
-    !/^\d+\.\d+\.\d+$/.test(version) ||
+    !/^\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?$/.test(version) ||
     require("../package-lock.json").packages[""].version !== version ||
     !fs
       .readFileSync(path.join(root, "src-tauri/Cargo.lock"), "utf8")
