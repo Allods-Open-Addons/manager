@@ -1,5 +1,14 @@
 import React, { useState } from "react";
-import { Button, Spinner } from "@fluentui/react-components";
+import {
+  Button,
+  Spinner,
+  Dialog,
+  DialogSurface,
+  DialogBody,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+} from "@fluentui/react-components";
 import {
   ArrowClockwise20Regular,
   ArrowDownload20Regular,
@@ -33,14 +42,25 @@ export function useUpdates(
   const [version, setVersion] = useState("");
   const install = phase === "available" || phase === "installing";
   const busy = phase === "checking" || phase === "installing";
-  async function run() {
-    if (busy) return;
+  const [open, show] = useState(false);
+  const pending = React.useRef(false);
+  React.useEffect(() => {
+    if ("__TAURI_INTERNALS__" in window) void run(true);
+  }, []);
+  async function run(startup = false) {
+    if (busy || pending.current) return;
+    pending.current = true;
     setPhase(install ? "installing" : "checking");
     try {
       const result = await invoke<{
-        status: "available" | "current" | "installed" | "simulated";
+        status: "skipped" | "available" | "current" | "installed" | "simulated";
         version: string;
-      }>("manager_update", { install, version });
+      }>("manager_update", { install, version, startup });
+      if (result.status === "skipped") {
+        setPhase("idle");
+        return;
+      }
+      if (startup && result.status === "available") show(true);
       setPhase(result.status);
       setVersion(result.version);
       record(
@@ -54,8 +74,10 @@ export function useUpdates(
           : install
             ? "failed"
             : "network";
-      setPhase(reason);
+      setPhase(startup ? "idle" : reason);
       record(tr("Обновление приложения"), tr(messages[reason]), true);
+    } finally {
+      pending.current = false;
     }
   }
   const error = [
@@ -66,7 +88,49 @@ export function useUpdates(
     "download",
     "failed",
   ].includes(phase);
-  return (
+  const prompt = open && (
+    <Dialog
+      open
+      onOpenChange={(_, data) => {
+        if (!data.open && !busy) show(false);
+      }}
+    >
+      <DialogSurface className="managerUpdate">
+        <DialogBody>
+          <DialogTitle>
+            {tr(
+              install ? "Доступно обновление Manager" : "Обновление приложения",
+            )}
+          </DialogTitle>
+          <DialogContent>
+            <strong>
+              Allods Open Addons · {APP_VERSION} → {version}
+            </strong>
+            <p role="status">
+              {phase === "available"
+                ? tr("Обновить приложение сейчас?")
+                : tr(messages[phase])}
+            </p>
+          </DialogContent>
+          <DialogActions>
+            <Button disabled={busy} onClick={() => show(false)}>
+              {tr(install ? "Позже" : "Закрыть")}
+            </Button>
+            {install && (
+              <Button
+                appearance="primary"
+                disabled={busy}
+                onClick={() => void run()}
+              >
+                {tr("Обновить")}
+              </Button>
+            )}
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+  const settings = (
     <div className="updateRow">
       <span>
         <strong>
@@ -89,10 +153,11 @@ export function useUpdates(
           )
         }
         disabled={busy || phase === "installed"}
-        onClick={run}
+        onClick={() => void run()}
       >
         {tr(install ? "Обновить приложение" : "Проверить наличие обновлений")}
       </Button>
     </div>
   );
+  return { settings, prompt };
 }
