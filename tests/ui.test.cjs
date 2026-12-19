@@ -35,7 +35,7 @@ test("filter tags, author and short download counts", () => {
   assert.equal(fmt(12345), "12345");
   assert.equal(fmt(null), "—");
 });
-async function mount(t, manager) {
+async function mount(t, manager, update) {
   const w = new JSDOM(await fs.readFile("dist/ui/index.html", "utf8"), {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -65,6 +65,16 @@ async function mount(t, manager) {
       items: [{ name: "Local", id: "abc" }],
     }),
   };
+  if (update)
+    w.__TAURI_INTERNALS__ = {
+      invoke: async (command, args) => {
+        if (command === "interface_settings") return args.defaults;
+        if (command === "manager_update") return update(args);
+        if (command === "automation") return false;
+        if (command === "cache_settings")
+          return { limit: { amount: 250, unit: "MB" }, used: 0 };
+      },
+    };
   w.eval(await fs.readFile("dist/ui/app.js", "utf8"));
   async function element(selector) {
     for (let i = 0; i < 60; i++) {
@@ -538,4 +548,66 @@ test("remove requires confirmation and defaults to keeping settings", async (t) 
     .click();
   await element(".blankState");
   assert.deepEqual(calls, [[addon.i, addon.v, true]]);
+});
+
+test("startup check runs alongside catalog and Later defers installation", async (t) => {
+  const calls = [];
+  let finish;
+  const { element, w } = await mount(t, undefined, (args) => {
+    calls.push([args.startup, args.install, args.version]);
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  await element(".tile");
+  assert.deepEqual(calls, [[true, false, ""]]);
+  finish({ status: "available", version: "9.0.0" });
+  const prompt = await element(".managerUpdate");
+  assert.ok(
+    prompt.textContent.includes(
+      require("../package.json").version + " → 9.0.0",
+    ),
+  );
+  const later = prompt.querySelector("button");
+  assert.equal(later.textContent, "Позже");
+  later.click();
+  await delay(120);
+  assert.equal(w.document.querySelector(".managerUpdate"), null);
+  w.document.querySelectorAll("nav button")[2].click();
+  const install = await element(".updateRow button");
+  assert.equal(calls.length, 1);
+  install.click();
+  assert.deepEqual(calls[1], [false, true, "9.0.0"]);
+  finish({ status: "installed", version: "9.0.0" });
+});
+test("startup update installs only the confirmed version", async (t) => {
+  const calls = [];
+  const { element } = await mount(t, undefined, (args) => {
+    calls.push([args.install, args.version]);
+    return {
+      status: args.install ? "installed" : "available",
+      version: "9.1.0",
+    };
+  });
+  const prompt = await element(".managerUpdate");
+  assert.equal(calls.length, 1);
+  prompt.querySelectorAll("button")[1].click();
+  await delay(80);
+  assert.deepEqual(calls, [
+    [false, ""],
+    [true, "9.1.0"],
+  ]);
+  assert.match(prompt.textContent, /Перезапустите/);
+});
+test("offline startup logs the error without opening a dialog", async (t) => {
+  const { element, w } = await mount(t, undefined, () =>
+    Promise.reject("network"),
+  );
+  await element(".tile");
+  await delay(70);
+  assert.equal(w.document.querySelector(".managerUpdate"), null);
+  assert.match(
+    JSON.stringify(w.localStorage),
+    /Не удалось проверить обновления/,
+  );
 });
