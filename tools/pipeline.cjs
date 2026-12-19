@@ -132,6 +132,13 @@ function prepare() {
   }
   requireTrue(selected.length, "No eligible PRs");
   const { dir, local } = checkout(env.GITHUB_SHA);
+  try {
+    assemble(dir, local, hot, selected);
+  } finally {
+    git("worktree", "remove", "--force", dir);
+  }
+}
+function assemble(dir, local, hot, selected) {
   const base = version(root);
   const mode = hot ? "patch" : env.BUMP || "auto";
   const v = next(

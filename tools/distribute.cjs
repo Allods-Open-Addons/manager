@@ -45,32 +45,36 @@ function plan() {
     );
     const source = p.head.sha;
     const { dir, local } = checkout(source);
-    safeTree(local);
-    const info = JSON.parse(local("show", "HEAD:.github/release.json"));
-    requireTrue(
-      info.base === sha && version(dir) === target && info.version === target,
-      "Stale release PR",
-    );
-    requireTrue(green(p), "Release PR checks must pass first");
-    const prefix = target + "-rc.";
-    const refs = git(
-      "for-each-ref",
-      "--format=%(refname:short)",
-      "refs/remotes/origin/rc/",
-      "refs/tags/",
-    ).split("\n");
-    const numbers = refs
-      .map((s) => s.replace(/^(origin\/rc\/|v)/, ""))
-      .filter((s) => s.startsWith(prefix) && candidate.test(s))
-      .map((s) => Number(s.slice(prefix.length)));
-    v = prefix + (1 + Math.max(0, ...numbers));
-    if (!available(v)) return;
-    bump(dir, v);
-    local("add", "-u");
-    local("commit", "-m", "Prepare v" + v + " from #" + pr);
-    requireTrue(api("pulls/" + pr).head.sha === source, "Release PR changed");
-    publishBranch(local, "rc/" + v);
-    sha = local("rev-parse", "HEAD");
+    try {
+      safeTree(local);
+      const info = JSON.parse(local("show", "HEAD:.github/release.json"));
+      requireTrue(
+        info.base === sha && version(dir) === target && info.version === target,
+        "Stale release PR",
+      );
+      requireTrue(green(p), "Release PR checks must pass first");
+      const prefix = target + "-rc.";
+      const refs = git(
+        "for-each-ref",
+        "--format=%(refname:short)",
+        "refs/remotes/origin/rc/",
+        "refs/tags/",
+      ).split("\n");
+      const numbers = refs
+        .map((s) => s.replace(/^(origin\/rc\/|v)/, ""))
+        .filter((s) => s.startsWith(prefix) && candidate.test(s))
+        .map((s) => Number(s.slice(prefix.length)));
+      v = prefix + (1 + Math.max(0, ...numbers));
+      if (!available(v)) return;
+      bump(dir, v);
+      local("add", "-u");
+      local("commit", "-m", "Prepare v" + v + " from #" + pr);
+      requireTrue(api("pulls/" + pr).head.sha === source, "Release PR changed");
+      publishBranch(local, "rc/" + v);
+      sha = local("rev-parse", "HEAD");
+    } finally {
+      git("worktree", "remove", "--force", dir);
+    }
   } else {
     requireTrue(stable.test(v), "Expected a stable version on main");
     if (
