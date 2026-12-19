@@ -7,9 +7,44 @@ export function switchLanguage(next: Locale) {
   language = next;
 }
 const en: Record<string, string> = {
+  Установить: "Install",
+  Переустановить: "Reinstall",
+  "Переустановить аддон?": "Reinstall addon?",
+  "Обновить аддон?": "Update addon?",
+  Отмена: "Cancel",
+  Установка: "Installing",
+  Установлено: "Installed",
+  Удалить: "Remove",
+  "Аддон удалён": "Add-on removed",
+  "Не удалось сохранить копию. Удаление отменено.":
+    "Could not save a backup. Removal canceled.",
+  "Не удалось удалить аддон.": "Could not remove the add-on.",
+  "Удалить аддон?": "Remove add-on?",
+  "Перед удалением сохраним копию аддона и его настроек.":
+    "The add-on and its settings will be backed up before removal.",
+  "Оставить настройки в игре": "Keep settings in the game",
+  Заменить: "Replace",
+  "Заменить файлы аддона?": "Replace add-on files?",
+  "Неизвестная версия": "Unknown version",
+  "Подлинность текущих файлов не подтверждена. Они будут заменены версией из каталога.":
+    "The existing files could not be verified. The catalog version will replace them.",
+  "Путь занят": "Path in use",
+  "Перед установкой сохраним копию аддона и его настроек.":
+    "We will save a copy of the addon and its settings before installation.",
+  "Не удалось сохранить копию. Установка отменена.":
+    "Could not save a copy. Installation cancelled.",
+  "Путь занят. Проверьте папку аддонов.":
+    "Path in use. Check the addons folder.",
+  "Не удалось вернуть файлы. Проверьте сохранённую копию.":
+    "Could not restore files. Check the saved copy.",
+  "Закройте игру и повторите попытку.": "Close the game and try again.",
+  "Установка не выполнена. Проверьте папку игры и подключение.":
+    "Installation failed. Check the game folder and your connection.",
   "Переустановить все": "Reinstall all",
   "Переустановить текущие версии всех аддонов":
     "Reinstall all addons at their current versions",
+  "Будут установлены версии из каталога. Перед каждой установкой сохраним копию. При ошибке очередь остановится.":
+    "The catalog versions will be installed. Each add-on is backed up first. The queue stops on error.",
   "Обновить все": "Update all",
   Обновить: "Update",
   "Установлена последняя версия": "Up to date",

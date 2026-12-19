@@ -8,6 +8,7 @@ import {
 } from "./preferences";
 import { switchLanguage, type Locale } from "./language";
 import { ScaleSettings, restoreScale } from "./ScaleSettings";
+import { useInstall } from "./Install";
 import { useUpdates } from "./Updates";
 import { LocalLanguage24Regular } from "@fluentui/react-icons";
 import { tr, language } from "./language";
@@ -37,6 +38,7 @@ import {
   Dialog,
   DialogSurface,
   DialogBody,
+  DialogActions,
   DialogTitle,
   DialogContent,
   Popover,
@@ -87,6 +89,7 @@ const webLightTheme = createLightTheme(brand),
   webDarkTheme = createDarkTheme(brand);
 type Modal = { a: AddonData } | null;
 type AppContext = {
+  install: ReturnType<typeof useInstall> | null;
   f: FiltersState;
   set: (patch: Partial<FiltersState>) => void;
   go: (n: number) => void;
@@ -352,7 +355,7 @@ function Filters() {
   );
 }
 function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
-  const { setModal, set, f } = useApp();
+  const { setModal, set, f, install } = useApp();
 
   const detail = () => setModal({ a });
 
@@ -442,6 +445,7 @@ function Addon({ a, tile = false }: { a: AddonData; tile?: boolean }) {
           {tr("Подробнее")}
         </Button>
       </div>
+      {install?.button(a)}
     </Card>
   );
 }
@@ -520,6 +524,7 @@ function Description({ a }: { a: AddonData }) {
   );
 }
 function Details({ a, close }: { a: AddonData; close: () => void }) {
+  const { install } = useApp();
   return (
     <Dialog
       open
@@ -565,6 +570,12 @@ function Details({ a, close }: { a: AddonData; close: () => void }) {
               </div>
             </div>
           </DialogContent>
+          {install && (
+            <DialogActions>
+              <span role="status">{install.status}</span>
+              {install.button(a)}
+            </DialogActions>
+          )}
         </DialogBody>
       </DialogSurface>
     </Dialog>
@@ -587,14 +598,18 @@ function Library({
   search: (q: string) => void;
   query: string;
 }) {
-  const { setModal } = useApp();
+  const { setModal, install } = useApp();
   const local = (demo?.rows ?? library.items).filter((a) =>
     a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <>
       <div
-        className={demo ? "tools libraryTools demoTools" : "tools libraryTools"}
+        className={
+          demo || install
+            ? "tools libraryTools demoTools"
+            : "tools libraryTools"
+        }
       >
         <Input
           className="grow"
@@ -603,6 +618,7 @@ function Library({
           value={query}
           onChange={(_, d) => search(d.value)}
         />
+        {install?.toolbar(items)}
         {demo && (
           <>
             <Button
@@ -622,6 +638,14 @@ function Library({
           </>
         )}
       </div>
+      {install && (
+        <div className="demoStatus" role="status">
+          <span>
+            {install.progress ||
+              tr("Действия применяются ко всем аддонам независимо от поиска.")}
+          </span>
+        </div>
+      )}
       {demo && (
         <div className="demoStatus" role="status">
           {demo.running && <Spinner size="tiny" />}
@@ -654,7 +678,7 @@ function Library({
           body={query ? tr("Измените запрос.") : null}
         />
       ) : (
-        <div className="libraryTable">
+        <div className={install ? "libraryTable managed" : "libraryTable"}>
           <div className="libraryHead">
             <span>{tr("Аддон")}</span>
             <span>{tr("Версия")}</span>
@@ -697,6 +721,8 @@ function Library({
                 </span>
                 <small className="updateSlot">{a?.v || "—"}</small>
                 <span className="menuSlot">
+                  {a && install?.individual(a, row.version)}
+                  {a && install?.deleteButton(a, row.version)}
                   {demo && (
                     <Tool
                       label={
@@ -935,6 +961,14 @@ function App() {
         : game === "unknown"
           ? tr("Не удалось проверить, запущена ли игра.")
           : "";
+  const controls = useInstall(
+    library,
+    gameMessage || (busy || catalog?.error ? tr("Каталог недоступен") : ""),
+    choose,
+    save,
+    record,
+  );
+  const install = catalog?.demo || !window.manager.install ? null : controls;
   const themeButton = (
     <Tool
       label={dark ? tr("Светлая тема") : tr("Тёмная тема")}
@@ -958,7 +992,9 @@ function App() {
       theme={dark ? webDarkTheme : webLightTheme}
       className={"app " + (dark ? "dark" : "")}
     >
-      <Context.Provider value={{ f, set, go, modal, setModal, authors, tags }}>
+      <Context.Provider
+        value={{ f, set, go, modal, setModal, authors, tags, install }}
+      >
         <aside>
           <div className="brand">
             <svg width="36" height="40" viewBox="0 0 42 46">
@@ -1036,7 +1072,7 @@ function App() {
                   <Tool
                     label={tr("Обновить каталог")}
                     icon={<ArrowClockwise20Regular />}
-                    disabled={busy}
+                    disabled={busy || !!install?.active}
                     onClick={() => void loadCatalog(true)}
                   />
                   <TabList
@@ -1198,7 +1234,10 @@ function App() {
                           )}
                       </small>
                     </div>
-                    <Button disabled={blocked} onClick={choose}>
+                    <Button
+                      disabled={blocked || !!install?.active}
+                      onClick={choose}
+                    >
                       {tr("Выбрать папку")}
                     </Button>
                   </div>
@@ -1210,6 +1249,12 @@ function App() {
             </section>
           )}
         </main>
+        {install?.status && !modal && (
+          <div role="status" className="notice">
+            {install.status}
+          </div>
+        )}
+        {install?.prompt}
         {modal?.a && <Details a={modal.a} close={() => setModal(null)} />}
       </Context.Provider>
     </FluentProvider>

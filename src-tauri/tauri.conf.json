@@ -1,7 +1,7 @@
 {
   "productName": "Allods Open Addons",
   "identifier": "org.allodsopenaddons.manager",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "build": {
     "frontendDist": "../dist/ui"
   },

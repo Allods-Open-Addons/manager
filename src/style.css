@@ -1361,3 +1361,97 @@ img.artwork.failed {
   line-height: 20px;
   min-height: 20px;
 }
+
+.installSlot {
+  display: block;
+  width: 154px;
+  height: 30px;
+  flex: none;
+}
+.installSlot .fui-Button {
+  width: 100%;
+  height: 30px;
+  white-space: nowrap;
+}
+.tile > .installSlot {
+  width: 100%;
+  grid-row: 5;
+}
+.app .catalogRow > .installSlot {
+  grid-area: 3/4;
+  justify-self: end;
+}
+.app .catalogRow:has(.installSlot) .summary .tagSlots {
+  grid-column: 1/4;
+  width: min(375px, calc(100% - 58px));
+}
+@container (max-width: 759px) {
+  .app .catalogRow:has(.installSlot) {
+    grid-template-rows: 30px 22px 36px 32px;
+  }
+  .app .catalogRow:has(.installSlot) .summary .tagSlots {
+    grid-column: 1/-1;
+  }
+  .app .catalogRow:has(.installSlot) .actions {
+    grid-area: 4/1/5/-1;
+    justify-self: start;
+  }
+  .app .catalogRow > .installSlot {
+    grid-area: 4/2/5/-1;
+  }
+}
+
+.libraryTable.managed {
+  --fields: minmax(0, 1fr) 76px 96px 88px 86px 174px;
+  --separation: 10px;
+}
+.managed .library .menuSlot {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+}
+.managed .menuSlot button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+}
+@container (max-width:800px) {
+  .managed .libraryHead {
+    display: none;
+  }
+  .app .managed .entry.library {
+    height: 112px;
+    grid-template-columns: minmax(0, 1fr) 78px 76px 174px;
+    grid-template-rows: 46px 32px;
+    grid-template-areas: "name name name ver" "author downloads update menu";
+    padding-block: 12px;
+    gap: 6px;
+  }
+  .managed .library .identity {
+    grid-area: name;
+  }
+  .managed .library .version {
+    grid-area: ver;
+    text-align: right;
+  }
+  .managed .library .author {
+    grid-area: author;
+  }
+  .managed .library .downloads {
+    grid-area: downloads;
+  }
+  .managed .library .updateSlot {
+    grid-area: update;
+  }
+  .managed .library .menuSlot {
+    grid-area: menu;
+  }
+}
+@container (max-width:490px) {
+  .app .managed .entry.library {
+    height: 150px;
+    grid-template-columns: minmax(0, 1fr) 78px 174px;
+    grid-template-rows: 46px 32px 32px;
+    grid-template-areas: "name name name" "author downloads ver" "update update menu";
+  }
+}

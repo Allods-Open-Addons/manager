@@ -406,3 +406,136 @@ test("unsigned counts affect only matching catalog and library rows", async (t) 
   (await element("nav button")).click();
   assert.equal((await element(".library .downloads")).textContent, "12");
 });
+test("catalog installs, confirms a reinstall and blocks conflicting entries", async (t) => {
+  const calls = [];
+  const { w, element, errors } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({
+      serial: 10,
+      items: [
+        { ...addon, installName: "Example" },
+        { ...addon, i: "def", name: "Conflict" },
+      ],
+    }),
+    library: async () => ({ folder: "test", items: [], conflicts: ["def"] }),
+    install: async (...args) => {
+      calls.push(args);
+      return { error: false };
+    },
+  });
+  const install = await element(
+    '.tile [aria-label="Установить · Example"]:enabled',
+  );
+  (await element('.tile [aria-label="Заменить · Conflict"]')).click();
+  const dialog = await element('[role="dialog"]');
+  assert.equal(calls.length, 0);
+  Array.from(dialog.querySelectorAll("button"))
+    .find((x) => x.textContent === "Заменить")
+    .click();
+  await element('.tile [aria-label="Переустановить · Conflict"]');
+  assert.deepEqual(calls.pop(), ["def", "1.2.3", null, true]);
+  install.click();
+  await element('.tile [aria-label="Переустановить · Example"]');
+  assert.deepEqual(calls, [["abc", "1.2.3", null]]);
+  (await element('.tile .cover[aria-label="Подробнее о Example"]')).click();
+  (await element(".wide .installSlot button")).click();
+  await delay(100);
+  assert.equal(calls.length, 1);
+  const confirm = Array.from(
+    w.document.querySelectorAll('[role="dialog"] button'),
+  ).find(
+    (b) => b.textContent === "Переустановить" && !b.closest(".installSlot"),
+  );
+  assert.ok(confirm);
+  confirm.click();
+  await delay(100);
+  assert.deepEqual(calls[1], ["abc", "1.2.3", "1.2.3"]);
+  assert.deepEqual(errors, []);
+});
+
+test("running game disables manual installation", async (t) => {
+  const { element } = await mount(t, {
+    gameState: async () => "running",
+    catalog: async () => ({ serial: 10, items: [addon] }),
+    library: async () => ({ folder: "test", items: [] }),
+    install: async () => assert.fail("Install must be disabled"),
+  });
+  const button = await element('.tile [aria-label="Установить · Example"]');
+  assert.ok(button.disabled);
+  assert.match(button.parentElement.title, /Закройте игру/);
+});
+
+test("library batches run serially outside the search filter and stop on failure", async (t) => {
+  const items = ["A", "B", "C"].map((i) => ({
+    ...addon,
+    i,
+    name: i,
+    installName: i,
+  }));
+  const calls = [];
+  let running = 0,
+    peak = 0;
+  const { w, element } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({ serial: 1, items }),
+    library: async () => ({
+      folder: "test",
+      items: items.map((a) => ({
+        id: a.i,
+        name: a.name,
+        version: a.i === "C" ? a.v : "0.9.0",
+      })),
+    }),
+    install: async (id) => {
+      calls.push(id);
+      peak = Math.max(peak, ++running);
+      await delay(40);
+      running--;
+      return { error: id === "B" };
+    },
+  });
+  await element(".tile");
+  (await element("nav button")).click();
+  await element('.menuSlot [aria-label="Обновить · A"]');
+  await element('.menuSlot [aria-label="Переустановить · C"]');
+  const [all, updates] = w.document.querySelectorAll(".demoTools button");
+  assert.match(updates.textContent, /2/);
+  all.click();
+  const dialog = await element('[role="dialog"]');
+  assert.match(dialog.textContent, /0.9.0 → 1.2.3/);
+  assert.equal(calls.length, 0);
+  Array.from(dialog.querySelectorAll("button"))
+    .find((b) => b.textContent === "Переустановить все")
+    .click();
+  await element('.menuSlot [aria-label="Переустановить · A"]:enabled');
+  assert.equal(peak, 1);
+  assert.deepEqual(calls, ["A", "B"]);
+});
+
+test("remove requires confirmation and defaults to keeping settings", async (t) => {
+  const calls = [];
+  const { element } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({ serial: 1, items: [addon] }),
+    library: async () => ({
+      folder: "test",
+      items: [{ id: addon.i, name: addon.name, version: addon.v }],
+    }),
+    install: async () => ({ error: false }),
+    remove: async (...args) => {
+      calls.push(args);
+      return { error: false };
+    },
+  });
+  await element(".tile");
+  (await element("nav button")).click();
+  (await element('.menuSlot [aria-label="Удалить · Example"]')).click();
+  const dialog = await element('[role="dialog"]');
+  assert.ok(dialog.querySelector("input").checked);
+  assert.equal(calls.length, 0);
+  Array.from(dialog.querySelectorAll("button"))
+    .find((b) => b.textContent === "Удалить")
+    .click();
+  await element(".blankState");
+  assert.deepEqual(calls, [[addon.i, addon.v, true]]);
+});

@@ -102,6 +102,9 @@ fn failure(e: anyhow::Error) -> Value {
     let code = match e.to_string().as_str() {
         "RUNNING" => "RUNNING",
         "UNKNOWN" => "UNKNOWN",
+        "CONFLICT" => "CONFLICT",
+        "ROLLBACK" => "ROLLBACK",
+        "BACKUP" => "BACKUP",
         _ => match e.downcast_ref::<std::io::Error>().map(|e| e.kind()) {
             Some(std::io::ErrorKind::NotFound) => "ENOENT",
             Some(std::io::ErrorKind::PermissionDenied) => "EACCES",
@@ -187,6 +190,39 @@ async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
         Ok(result)
     })
     .await?
+}
+#[tauri::command]
+async fn remove_addon(
+    app: tauri::AppHandle,
+    id: String,
+    version: String,
+    keep_settings: bool,
+) -> Value {
+    let state = app.state::<Shared>();
+    let _catalog = state.refresh.lock().await;
+    let _permit = state.scanner.lock().await;
+    let inv = state.current.lock().await.clone();
+    match addons::remove(&inv, id, version, keep_settings).await {
+        Ok(()) => json!({"error":false}),
+        Err(e) => failure(e),
+    }
+}
+#[tauri::command]
+async fn install_addon(
+    app: tauri::AppHandle,
+    id: String,
+    version: String,
+    from: Option<String>,
+    replace: bool,
+) -> Value {
+    let state = app.state::<Shared>();
+    let _catalog = state.refresh.lock().await;
+    let _permit = state.scanner.lock().await;
+    let inv = state.current.lock().await.clone();
+    match addons::install(&inv, id, version, from, replace).await {
+        Ok(()) => json!({"error":false}),
+        Err(e) => failure(e),
+    }
 }
 #[tauri::command]
 async fn library(app: tauri::AppHandle) -> Value {
@@ -290,6 +326,8 @@ fn main() {
             catalog,
             description,
             library,
+            install_addon,
+            remove_addon,
             select_folder,
             export_log,
             ready
