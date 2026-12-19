@@ -7,6 +7,25 @@ export function switchLanguage(next: Locale) {
   language = next;
 }
 const en: Record<string, string> = {
+  Установить: "Install",
+  Переустановить: "Reinstall",
+  "Переустановить аддон?": "Reinstall addon?",
+  "Обновить аддон?": "Update addon?",
+  Отмена: "Cancel",
+  Установка: "Installing",
+  Установлено: "Installed",
+  "Путь занят": "Path in use",
+  "Перед установкой сохраним копию аддона и его настроек.":
+    "We will save a copy of the addon and its settings before installation.",
+  "Не удалось сохранить копию. Установка отменена.":
+    "Could not save a copy. Installation cancelled.",
+  "Путь занят. Проверьте папку аддонов.":
+    "Path in use. Check the addons folder.",
+  "Не удалось вернуть файлы. Проверьте сохранённую копию.":
+    "Could not restore files. Check the saved copy.",
+  "Закройте игру и повторите попытку.": "Close the game and try again.",
+  "Установка не выполнена. Проверьте папку игры и подключение.":
+    "Installation failed. Check the game folder and your connection.",
   "Переустановить все": "Reinstall all",
   "Переустановить текущие версии всех аддонов":
     "Reinstall all addons at their current versions",

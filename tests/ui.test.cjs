@@ -406,3 +406,56 @@ test("unsigned counts affect only matching catalog and library rows", async (t) 
   (await element("nav button")).click();
   assert.equal((await element(".library .downloads")).textContent, "12");
 });
+test("catalog installs, confirms a reinstall and blocks conflicting entries", async (t) => {
+  const calls = [];
+  const { w, element, errors } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({
+      serial: 10,
+      items: [
+        { ...addon, installName: "Example" },
+        { ...addon, i: "def", name: "Conflict" },
+      ],
+    }),
+    library: async () => ({ folder: "test", items: [], conflicts: ["def"] }),
+    install: async (...args) => {
+      calls.push(args);
+      return { error: false };
+    },
+  });
+  const install = await element(
+    '.tile [aria-label="Установить · Example"]:enabled',
+  );
+  assert.ok(
+    (await element('.tile [aria-label="Путь занят · Conflict"]')).disabled,
+  );
+  install.click();
+  await element('.tile [aria-label="Переустановить · Example"]');
+  assert.deepEqual(calls, [["abc", "1.2.3", null]]);
+  (await element('.tile .cover[aria-label="Подробнее о Example"]')).click();
+  (await element(".wide .installSlot button")).click();
+  await delay(100);
+  assert.equal(calls.length, 1);
+  const confirm = Array.from(
+    w.document.querySelectorAll('[role="dialog"] button'),
+  ).find(
+    (b) => b.textContent === "Переустановить" && !b.closest(".installSlot"),
+  );
+  assert.ok(confirm);
+  confirm.click();
+  await delay(100);
+  assert.deepEqual(calls[1], ["abc", "1.2.3", "1.2.3"]);
+  assert.deepEqual(errors, []);
+});
+
+test("running game disables manual installation", async (t) => {
+  const { element } = await mount(t, {
+    gameState: async () => "running",
+    catalog: async () => ({ serial: 10, items: [addon] }),
+    library: async () => ({ folder: "test", items: [] }),
+    install: async () => assert.fail("Install must be disabled"),
+  });
+  const button = await element('.tile [aria-label="Установить · Example"]');
+  assert.ok(button.disabled);
+  assert.match(button.parentElement.title, /Закройте игру/);
+});

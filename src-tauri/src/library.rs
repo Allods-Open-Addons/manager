@@ -285,13 +285,14 @@ fn scan_with(
                 .push(v);
         }
     }
+    let mut occupied = HashSet::new();
     let mut jobs = vec![];
     for file in fs::read_dir(dir)? {
         gate.check()?;
         let file = file?;
-        let Some(candidates) =
-            by_name.get(&file.file_name().to_string_lossy().to_ascii_lowercase())
-        else {
+        let key = file.file_name().to_string_lossy().to_ascii_lowercase();
+        occupied.insert(key.clone());
+        let Some(candidates) = by_name.get(&key) else {
             continue;
         };
         jobs.push((file, candidates));
@@ -340,7 +341,17 @@ fn scan_with(
     let mut items = rows.into_iter().flatten().collect::<Vec<_>>();
     guard(probe())?;
     items.sort_by_key(|i| i["name"].as_str().unwrap_or_default().to_lowercase());
-    Ok(json!({"folder":folder,"items":items}))
+    let conflicts: HashSet<_> = versions
+        .iter()
+        .filter(|v| {
+            let name = v.name.to_ascii_lowercase();
+            let dir = occupied.contains(&name);
+            let pak = occupied.contains(&format!("{name}.pak"));
+            (dir || pak) && (dir && pak || !items.iter().any(|row| row["id"] == v.id))
+        })
+        .map(|v| v.id.as_str())
+        .collect();
+    Ok(json!({"folder":folder,"items":items,"conflicts":conflicts}))
 }
 
 #[cfg(test)]
