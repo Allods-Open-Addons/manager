@@ -598,14 +598,18 @@ function Library({
   search: (q: string) => void;
   query: string;
 }) {
-  const { setModal } = useApp();
+  const { setModal, install } = useApp();
   const local = (demo?.rows ?? library.items).filter((a) =>
     a.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <>
       <div
-        className={demo ? "tools libraryTools demoTools" : "tools libraryTools"}
+        className={
+          demo || install
+            ? "tools libraryTools demoTools"
+            : "tools libraryTools"
+        }
       >
         <Input
           className="grow"
@@ -614,6 +618,7 @@ function Library({
           value={query}
           onChange={(_, d) => search(d.value)}
         />
+        {install?.toolbar(items)}
         {demo && (
           <>
             <Button
@@ -633,6 +638,14 @@ function Library({
           </>
         )}
       </div>
+      {install && (
+        <div className="demoStatus" role="status">
+          <span>
+            {install.progress ||
+              tr("Действия применяются ко всем аддонам независимо от поиска.")}
+          </span>
+        </div>
+      )}
       {demo && (
         <div className="demoStatus" role="status">
           {demo.running && <Spinner size="tiny" />}
@@ -665,7 +678,7 @@ function Library({
           body={query ? tr("Измените запрос.") : null}
         />
       ) : (
-        <div className="libraryTable">
+        <div className={install ? "libraryTable managed" : "libraryTable"}>
           <div className="libraryHead">
             <span>{tr("Аддон")}</span>
             <span>{tr("Версия")}</span>
@@ -708,6 +721,7 @@ function Library({
                 </span>
                 <small className="updateSlot">{a?.v || "—"}</small>
                 <span className="menuSlot">
+                  {a && install?.individual(a, row.version)}
                   {demo && (
                     <Tool
                       label={
