@@ -4,10 +4,11 @@
   "license": "MIT",
   "version": "0.2.1",
   "scripts": {
+    "check:ui": "eslint . --max-warnings 0 && prettier --check src tools tests eslint.config.mjs package.json tsconfig.json && npm run build -- --test && node --test tests/ui.test.cjs tests/release.test.cjs tests/pipeline.test.cjs",
     "lint": "eslint . --max-warnings 0 && prettier --check src tools tests eslint.config.mjs package.json tsconfig.json && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --tests -- -D warnings",
     "check": "npm test && npm run lint",
     "build": "tsc --noEmit && node tools/build.cjs",
-    "test": "npm run build -- --test && node --test tests/ui.test.cjs tests/release.test.cjs && cargo test --locked --release --manifest-path src-tauri/Cargo.toml",
+    "test": "npm run build -- --test && node --test tests/ui.test.cjs tests/release.test.cjs tests/pipeline.test.cjs && cargo test --locked --release --manifest-path src-tauri/Cargo.toml",
     "start": "npm run build && cargo run --locked --release --manifest-path src-tauri/Cargo.toml",
     "pack": "npm run build && cargo build --locked --release --manifest-path src-tauri/Cargo.toml && node tools/pack.cjs",
     "smoke": "npm run pack -- --smoke",

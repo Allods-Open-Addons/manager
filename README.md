@@ -8,7 +8,7 @@ and can update installed addons.
 
 1. Install Microsoft Edge WebView2 Runtime if it is missing.
 2. Download `manager-windows-x64.exe` from
-   [Releases](https://github.com/Allods-Open-Addons/manager/releases).
+   [the latest stable release](https://github.com/Allods-Open-Addons/manager/releases/latest).
    If no release is available, [build Manager](docs/development.md).
 3. Put the executable in a folder where you can write files. Keep it in
    that folder if you use a shortcut or start Manager when you sign in.
