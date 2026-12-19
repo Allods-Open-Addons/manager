@@ -103,8 +103,8 @@ uses the CI workflow result at the head SHA, not the branch protection state.
 Before merging the release PR, wait for its CI checks. Run **Actions →
 Release** from main with the release PR number in `rc_pr`. The workflow
 creates a separate `rc/X.Y.Z-rc.N` commit with the next unused number.
-The release branch keeps its stable version. Review the draft as below.
-Keep **Pre-release** selected. Do not set the candidate as Latest.
+The release branch keeps its stable version. After approval the workflow
+publishes the candidate as a prerelease. It does not change Latest.
 Use a separate copy of the executable to test it. Stable clients reject
 prerelease versions. The final build has a different version and signature.
 
@@ -116,11 +116,14 @@ Release on main and leave `rc_pr` blank. For a failed signing job use
 **Re-run failed jobs** while the seven-day artifact is available.
 A new RC dispatch allocates a new number.
 
-1. Check the source revision and the Windows smoke test. Approve
-   `publication`. The job checks the tested executable digest before signing.
-2. Verify the draft, source commit, version, release notes and both assets.
-   Check the signature and the SHA-256 hash. Publish a stable draft as Latest.
-   GitHub creates the tag at publication. Do not move a published tag.
+1. Check the source revision, changes, release notes and Windows smoke test.
+   Approve `publication` once. This authorizes signing and public release.
+2. The job checks the tested EXE digest, signs the metadata and verifies
+   the signature. It stages both files in a draft and checks their GitHub
+   SHA-256 digests, the version, the channel and the source revision.
+   It publishes stable versions as Latest. GitHub creates the tag.
+   If verification fails, inspect the run and any remaining draft.
+   Do not publish a failed draft or move a published tag.
 3. Test the update from the previous version. Confirm the path and settings.
 
 | File | Contents |
