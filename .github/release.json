@@ -1,27 +1,12 @@
 {
-  "base": "6a986e6268d2b02246282c746d9b4e4d7a94949b138b46e892e592da852fd1f0",
-  "version": "0.3.0",
+  "base": "e88477b4a10c52f4651336505dd48bb583fb1bc29e7652192dfef7727fd0e396",
+  "version": "0.4.0",
   "mode": "auto",
   "prs": [
     {
-      "number": 6,
-      "sha": "e01eca4e761eaa506ec6caa08265210613550982de1a0a7382d3dee11959670f",
-      "branch": "feature/catalog-install"
-    },
-    {
-      "number": 7,
-      "sha": "26b93e4070de457c8844c03aae97293ec8fdc56e17b56217c9c548b4c39d93a6",
-      "branch": "feature/replace-unverified"
-    },
-    {
-      "number": 8,
-      "sha": "3aadba7894c9fa5ff176465059707d4ebaa6ab24d6771e31ce0353c686424fd9",
-      "branch": "feature/library-actions"
-    },
-    {
-      "number": 9,
-      "sha": "00e2a128acecdcc0bcd2e6a02fb63832e92b5290439297ce5ed394ea74141181",
-      "branch": "feature/remove-addon"
+      "number": 11,
+      "sha": "c841d038feb9ee7c9319c8eeb0291ceee9c56e3fa0c1a7e71d742fc2d9812731",
+      "branch": "feature/startup-manager-updates"
     }
   ]
 }
