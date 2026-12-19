@@ -89,7 +89,15 @@ fn replace(exe: &Path, bytes: &[u8], expected: &str) -> std::io::Result<()> {
 }
 
 #[tauri::command]
-pub async fn manager_update(install: bool, version: String) -> Reply<Value> {
+pub async fn manager_update(install: bool, version: String, startup: bool) -> Reply<Value> {
+    if startup {
+        if install {
+            return Err("invalid");
+        }
+        if cfg!(feature = "demo") || crate::smoke() {
+            return Ok(json!({"status":"skipped"}));
+        }
+    }
     static INSTALLED: Mutex<Option<String>> = Mutex::const_new(None);
     let mut installed = INSTALLED.try_lock().map_err(|_| "failed")?;
     if let Some(v) = installed.as_ref() {
@@ -101,7 +109,7 @@ pub async fn manager_update(install: bool, version: String) -> Reply<Value> {
         let next = format!("{}.{}.{}", current.major, current.minor, current.patch + 1);
         return Ok(json!({"status":if install{"simulated"}else{"available"},"version":next}));
     }
-    let client = github_client(120).map_err(|_| "network")?;
+    let client = github_client(if startup { 15 } else { 120 }).map_err(|_| "network")?;
     let raw = fetch(&client, "latest/download/manager-windows-x64.json", 16384).await?;
     let release: Release = serde_json::from_slice(&raw).map_err(|_| "invalid")?;
     let next = release.verify(KEY)?;

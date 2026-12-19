@@ -1244,7 +1244,7 @@ function App() {
                 )}
                 <Automation refresh={() => void loadCatalog()} />
                 <ExportLogs journal={journal} />
-                {updates}
+                {updates.settings}
               </Card>
             </section>
           )}
@@ -1254,6 +1254,7 @@ function App() {
             {install.status}
           </div>
         )}
+        {!modal && !install?.prompt && !install?.active && updates.prompt}
         {install?.prompt}
         {modal?.a && <Details a={modal.a} close={() => setModal(null)} />}
       </Context.Provider>
