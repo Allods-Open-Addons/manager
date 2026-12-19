@@ -511,3 +511,31 @@ test("library batches run serially outside the search filter and stop on failure
   assert.equal(peak, 1);
   assert.deepEqual(calls, ["A", "B"]);
 });
+
+test("remove requires confirmation and defaults to keeping settings", async (t) => {
+  const calls = [];
+  const { element } = await mount(t, {
+    gameState: async () => "closed",
+    catalog: async () => ({ serial: 1, items: [addon] }),
+    library: async () => ({
+      folder: "test",
+      items: [{ id: addon.i, name: addon.name, version: addon.v }],
+    }),
+    install: async () => ({ error: false }),
+    remove: async (...args) => {
+      calls.push(args);
+      return { error: false };
+    },
+  });
+  await element(".tile");
+  (await element("nav button")).click();
+  (await element('.menuSlot [aria-label="Удалить · Example"]')).click();
+  const dialog = await element('[role="dialog"]');
+  assert.ok(dialog.querySelector("input").checked);
+  assert.equal(calls.length, 0);
+  Array.from(dialog.querySelectorAll("button"))
+    .find((b) => b.textContent === "Удалить")
+    .click();
+  await element(".blankState");
+  assert.deepEqual(calls, [[addon.i, addon.v, true]]);
+});

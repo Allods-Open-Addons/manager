@@ -9,6 +9,7 @@ import {
   DialogTitle,
   Spinner,
 } from "@fluentui/react-components";
+import { Delete20Regular } from "@fluentui/react-icons";
 import { tr } from "./language";
 import type { AddonData, LibraryData } from "./bridge";
 
@@ -163,7 +164,82 @@ export function useInstall(
       </>
     );
   }
-  const prompt = batch ? (
+  const [removal, setRemoval] = useState<{
+    addon: AddonData;
+    version: string;
+    keep: boolean;
+  } | null>(null);
+  async function remove() {
+    if (!removal || !window.manager.remove || blocked || lock.current) return;
+    const { addon, version, keep } = removal;
+    const label = addon.name + " · " + version;
+    lock.current = true;
+    start(addon.i);
+    notify("");
+    setRemoval(null);
+    try {
+      const result = await window.manager.remove(addon.i, version, keep);
+      if (result.error) throw result.code;
+      save((old) => ({
+        ...old,
+        items: old.items.filter((row) => row.id !== addon.i),
+      }));
+      record(tr("Удалить"), label);
+      notify(tr("Аддон удалён") + " · " + label);
+    } catch (e) {
+      const reason = tr(
+        e === "BACKUP"
+          ? "Не удалось сохранить копию. Удаление отменено."
+          : (errors[String(e)] ?? "Не удалось удалить аддон."),
+      );
+      record(tr("Удалить"), label + " · " + reason, true);
+      notify(label + " · " + reason);
+    } finally {
+      lock.current = false;
+      start(null);
+    }
+  }
+  const prompt = removal ? (
+    <Dialog
+      open
+      onOpenChange={(_, d) => {
+        if (!d.open) setRemoval(null);
+      }}
+    >
+      <DialogSurface>
+        <DialogBody>
+          <DialogTitle>{tr("Удалить аддон?")}</DialogTitle>
+          <DialogContent>
+            <strong>
+              {removal.addon.name} · {removal.version}
+            </strong>
+            <p>{tr("Перед удалением сохраним копию аддона и его настроек.")}</p>
+            <label>
+              <input
+                type="checkbox"
+                checked={removal.keep}
+                onChange={(e) =>
+                  setRemoval({ ...removal, keep: e.target.checked })
+                }
+              />{" "}
+              {tr("Оставить настройки в игре")}
+            </label>
+            {blocked}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRemoval(null)}>{tr("Отмена")}</Button>
+            <Button
+              appearance="primary"
+              disabled={!!blocked || !!active}
+              onClick={() => void remove()}
+            >
+              {tr("Удалить")}
+            </Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  ) : batch ? (
     <Dialog
       open
       onOpenChange={(_, d) => {
@@ -260,6 +336,23 @@ export function useInstall(
     active,
     progress,
     toolbar,
+    deleteButton(addon: AddonData, version: string) {
+      const label = tr("Удалить") + " · " + addon.name;
+      return (
+        window.manager.remove && (
+          <Button
+            title={label}
+            aria-label={label}
+            appearance="subtle"
+            icon={<Delete20Regular />}
+            disabled={
+              !!blocked || !!active || library.conflicts?.includes(addon.i)
+            }
+            onClick={() => setRemoval({ addon, version, keep: true })}
+          />
+        )
+      );
+    },
     individual(addon: AddonData, version: string) {
       const label = action({ addon, from: version }) + " · " + addon.name;
       return (

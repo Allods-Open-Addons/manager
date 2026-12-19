@@ -722,6 +722,7 @@ function Library({
                 <small className="updateSlot">{a?.v || "—"}</small>
                 <span className="menuSlot">
                   {a && install?.individual(a, row.version)}
+                  {a && install?.deleteButton(a, row.version)}
                   {demo && (
                     <Tool
                       label={
@@ -1233,7 +1234,10 @@ function App() {
                           )}
                       </small>
                     </div>
-                    <Button disabled={blocked} onClick={choose}>
+                    <Button
+                      disabled={blocked || !!install?.active}
+                      onClick={choose}
+                    >
                       {tr("Выбрать папку")}
                     </Button>
                   </div>

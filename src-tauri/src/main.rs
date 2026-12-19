@@ -192,6 +192,22 @@ async fn scan(state: Shared, choose: bool, english: bool) -> Result<Value> {
     .await?
 }
 #[tauri::command]
+async fn remove_addon(
+    app: tauri::AppHandle,
+    id: String,
+    version: String,
+    keep_settings: bool,
+) -> Value {
+    let state = app.state::<Shared>();
+    let _catalog = state.refresh.lock().await;
+    let _permit = state.scanner.lock().await;
+    let inv = state.current.lock().await.clone();
+    match addons::remove(&inv, id, version, keep_settings).await {
+        Ok(()) => json!({"error":false}),
+        Err(e) => failure(e),
+    }
+}
+#[tauri::command]
 async fn install_addon(
     app: tauri::AppHandle,
     id: String,
@@ -311,6 +327,7 @@ fn main() {
             description,
             library,
             install_addon,
+            remove_addon,
             select_folder,
             export_log,
             ready
