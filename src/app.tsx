@@ -762,7 +762,9 @@ function App() {
     [query, search] = useState(""),
     [limit, more] = useState(24),
     [modal, setModal] = useState<Modal>(null);
-  const [catalog, show] = useState<Catalog | null>(null),
+  const [catalog, show] = useState<(Catalog & { manual?: boolean }) | null>(
+      null,
+    ),
     [busy, pending] = useState(true),
     [library, save] = useState<LibraryData>({ items: [] }),
     [game, setGame] = useState("checking"),
@@ -772,16 +774,19 @@ function App() {
     const read = window.manager.statistics;
     if (!read || catalog?.demo || !catalog?.items?.length) return;
     let active = true;
-    const refresh = () =>
-      read()
+    const versions = Object.fromEntries(
+      catalog.items.map(({ i, v }) => [i, v]),
+    );
+    const refresh = (force = false) =>
+      read(versions, force)
         .then((values) => {
           if (active) setDownloads(values);
         })
         .catch(() => {
           /* Statistics are optional. */
         });
-    void refresh();
-    const timer = setInterval(refresh, 60 * 60 * 1000);
+    void refresh(catalog.manual);
+    const timer = setInterval(() => refresh(), 60 * 60 * 1000);
     return () => {
       active = false;
       clearInterval(timer);
@@ -829,13 +834,13 @@ function App() {
     if (!("__TAURI_INTERNALS__" in window)) return false;
     return automation("addons").catch(() => false);
   }
-  async function loadCatalog() {
+  async function loadCatalog(manual = false) {
     setStage("fetch");
     pending(true);
     const result = await window.manager
       .catalog(setStage)
       .catch(() => ({ error: true as const }));
-    show(result);
+    show({ ...result, manual });
     pending(false);
     await loadGame(false, 0);
     ready(!result.error);
@@ -1032,7 +1037,7 @@ function App() {
                     label={tr("Обновить каталог")}
                     icon={<ArrowClockwise20Regular />}
                     disabled={busy}
-                    onClick={loadCatalog}
+                    onClick={() => void loadCatalog(true)}
                   />
                   <TabList
                     selectedValue={tiles ? "tiles" : "list"}
