@@ -1,12 +1,27 @@
 {
-  "base": "e65bc41d372f1d88b539f39ec1e85feba53264a7ba35f4e63b8fc7af8818a123",
-  "version": "0.2.3",
+  "base": "6a986e6268d2b02246282c746d9b4e4d7a94949b138b46e892e592da852fd1f0",
+  "version": "0.3.0",
   "mode": "auto",
   "prs": [
     {
-      "number": 4,
-      "sha": "adf7c2a1e497c70e198c5150683bdcc8e87ec97bb7dd00cd1390791550f730d1",
-      "branch": "ci/automatic-publication"
+      "number": 6,
+      "sha": "e01eca4e761eaa506ec6caa08265210613550982de1a0a7382d3dee11959670f",
+      "branch": "feature/catalog-install"
+    },
+    {
+      "number": 7,
+      "sha": "26b93e4070de457c8844c03aae97293ec8fdc56e17b56217c9c548b4c39d93a6",
+      "branch": "feature/replace-unverified"
+    },
+    {
+      "number": 8,
+      "sha": "3aadba7894c9fa5ff176465059707d4ebaa6ab24d6771e31ce0353c686424fd9",
+      "branch": "feature/library-actions"
+    },
+    {
+      "number": 9,
+      "sha": "00e2a128acecdcc0bcd2e6a02fb63832e92b5290439297ce5ed394ea74141181",
+      "branch": "feature/remove-addon"
     }
   ]
 }
