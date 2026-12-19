@@ -365,13 +365,17 @@ test("demo sorting with search, author, tags, details and empty results", async 
 });
 
 test("unsigned counts affect only matching catalog and library rows", async (t) => {
+  const requests = [];
   const { w, element } = await mount(t, {
     gameState: async () => "closed",
     catalog: async () => ({
       serial: 10,
       items: [addon, { ...addon, name: "Second", i: "xyz" }],
     }),
-    statistics: async () => ({ abc: 12, xyz: 345, unknown: 999 }),
+    statistics: async (versions, force) => {
+      requests.push({ versions, force });
+      return { abc: 12, xyz: force ? 0 : 345, unknown: 999 };
+    },
     library: async () => ({
       folder: "game",
       items: [{ id: "abc", name: "Local", version: "1.0.0" }],
@@ -387,6 +391,18 @@ test("unsigned counts affect only matching catalog and library rows", async (t) 
     ["345", "12"],
   );
   assert.equal((await element(".tile strong")).textContent, "Second");
+  assert.equal(requests[0].force, false);
+  assert.equal(requests[0].versions.xyz, addon.v);
+  (await element('[aria-label="Обновить каталог"]')).click();
+  await delay(100);
+  assert.equal(requests.at(-1).force, true);
+  assert.deepEqual(
+    Array.from(
+      w.document.querySelectorAll(".tile .downloads"),
+      (el) => el.textContent,
+    ),
+    ["12", "0"],
+  );
   (await element("nav button")).click();
   assert.equal((await element(".library .downloads")).textContent, "12");
 });
