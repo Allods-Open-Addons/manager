@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashSet,
     fs,
-    io::{Cursor, Read},
+    io::{Cursor, Read, Write},
     path::{Path, PathBuf},
 };
 const MB: u64 = 1024 * 1024;
@@ -112,7 +112,7 @@ fn prepare(bytes: &[u8], v: &Version, target: &Path, probe: fn() -> &'static str
 }
 
 struct Job<'a> {
-    old: &'a Version,
+    old: Option<&'a Version>,
     new: &'a Version,
     entry: &'a Value,
     expires: i64,
@@ -128,16 +128,104 @@ impl Job<'_> {
         );
         Ok(())
     }
+}
+fn occupied(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+// MoveFileW does not replace an existing destination, even if a file appears after the scan.
+fn move_new(from: &Path, to: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let (src, dst) = (wide(from), wide(to));
+    // SAFETY: Both paths are NUL-terminated and remain alive for the call.
+    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileW(src.as_ptr(), dst.as_ptr()) }
+        == 0
+    {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(())
+}
+
+impl Job<'_> {
+    fn check_source(&self, live: &Path, other: &Path) -> Result<()> {
+        self.guard()?;
+        ensure!(!occupied(other)?, "CONFLICT");
+        if let Some(old) = self.old {
+            library::verify_path(live, old, self.probe)?;
+        } else {
+            ensure!(!occupied(live)?, "CONFLICT");
+        }
+        Ok(())
+    }
+    fn backup(&self, mods: &Path, backups: &Path, live: &Path) -> Result<()> {
+        let configs = mods.join("Configs");
+        let dirs = self.entry["manifest"]["configs"]
+            .as_array()
+            .context("Invalid configs")?;
+        ensure!(dirs.len() <= 10, "Config limit");
+        let mut saved = Vec::new();
+        if !dirs.is_empty() && occupied(&configs)? {
+            check_dir(&configs)?;
+            for dir in dirs {
+                let key = dir.as_str().context("Invalid config")?;
+                component(key)?;
+                if occupied(&configs.join(key))? {
+                    saved.push(key);
+                }
+            }
+        }
+        if self.old.is_none() && saved.is_empty() {
+            return Ok(());
+        }
+        fs::create_dir_all(backups)?;
+        check_dir(backups)?;
+        ensure!(
+            !backups.canonicalize()?.starts_with(mods.canonicalize()?),
+            "Backup inside Mods"
+        );
+        let snapshot = tempfile::Builder::new()
+            .prefix(&format!("{}-", self.new.name))
+            .tempdir_in(backups)?;
+        if let Some(old) = self.old {
+            let copy = snapshot
+                .path()
+                .join(live.file_name().context("Missing name")?);
+            copy_tree(live, &copy, self.probe)?;
+            library::verify_path(&copy, old, self.probe)?;
+        }
+        if !saved.is_empty() {
+            let to = snapshot.path().join("Configs");
+            fs::create_dir(&to)?;
+            for key in &saved {
+                copy_tree(&configs.join(key), &to.join(key), self.probe)?;
+            }
+        }
+        let manifest = json!({"id":self.new.id,"name":self.new.name,"version":self.old.map(|v|&v.version),"to":self.new.version,"created":chrono::Utc::now().to_rfc3339(),"configs":saved});
+        let mut f = fs::File::create_new(snapshot.path().join("backup.json"))?;
+        f.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
+        f.sync_all()?;
+        let _saved = snapshot.keep();
+        Ok(())
+    }
     fn apply(&self, folder: &Path, backups: &Path, bytes: &[u8]) -> Result<()> {
         self.guard()?;
-        let (old, new) = (self.old, self.new);
-        ensure!(
-            old.id == new.id
-                && old.name == new.name
-                && old.pak == new.pak
-                && semver::Version::parse(&new.version)? > semver::Version::parse(&old.version)?,
-            "Unsupported change"
-        );
+        let new = self.new;
+        if let Some(old) = self.old {
+            ensure!(
+                old.id == new.id
+                    && old.name == new.name
+                    && old.pak == new.pak
+                    && (old.version == new.version
+                        || semver::Version::parse(&new.version)?
+                            > semver::Version::parse(&old.version)?),
+                "Unsupported change"
+            );
+        }
         component(&new.name)?;
         ensure!(
             bytes.len() <= 50 * MB as usize
@@ -146,81 +234,92 @@ impl Job<'_> {
         );
         let (_, addons) = library::locations(folder.to_owned())?;
         let mods = addons.parent().context("No Mods")?;
-        let pak = format!("{}.pak", new.name);
-        let (name, other) = if new.pak {
-            (&pak, &new.name)
-        } else {
-            (&new.name, &pak)
-        };
-        let live = addons.join(name);
-        ensure!(!addons.join(other).try_exists()?, "Conflict");
+        let pak = addons.join(format!("{}.pak", new.name));
+        let dir = addons.join(&new.name);
+        let (live, other) = if new.pak { (pak, dir) } else { (dir, pak) };
+        self.check_source(&live, &other)?;
         let stage = tempfile::Builder::new().prefix(".aoa-").tempdir_in(mods)?;
         let incoming = stage.path().join("incoming");
         prepare(bytes, new, &incoming, self.probe)?;
-        library::verify_path(&live, old, self.probe)?;
-        fs::create_dir_all(backups)?;
-        check_dir(backups)?;
-        ensure!(
-            !backups.canonicalize()?.starts_with(mods.canonicalize()?),
-            "Backup inside Mods"
-        );
-        let snapshot = tempfile::Builder::new()
-            .prefix(&format!("{}-", new.name))
-            .tempdir_in(backups)?;
-        let copy = snapshot.path().join(name);
-        copy_tree(&live, &copy, self.probe)?;
-        library::verify_path(&copy, old, self.probe)?;
-        let configs = mods.join("Configs");
-        let mut saved = Vec::new();
-        let dirs = self.entry["manifest"]["configs"]
-            .as_array()
-            .context("Invalid configs")?;
-        ensure!(dirs.len() <= 10, "Config limit");
-        if !dirs.is_empty() && configs.try_exists()? {
-            check_dir(&configs)?;
-            let to = snapshot.path().join("Configs");
-            fs::create_dir(&to)?;
-            for dir in dirs {
-                let key = dir.as_str().context("Invalid config")?;
-                component(key)?;
-                if configs.join(key).try_exists()? {
-                    copy_tree(&configs.join(key), &to.join(key), self.probe)?;
-                    saved.push(key);
-                }
-            }
-        }
-        let manifest = json!({"id":old.id,"name":old.name,"version":old.version,"to":new.version,"created":chrono::Utc::now().to_rfc3339(),"configs":saved});
-        fs::write(
-            snapshot.path().join("backup.json"),
-            serde_json::to_vec_pretty(&manifest)?,
-        )?;
-        self.guard()?;
-        library::verify_path(&live, old, self.probe)?;
+        self.backup(mods, backups, &live).context("BACKUP")?;
+        self.check_source(&live, &other)?;
         self.guard()?;
         let previous = stage.path().join("previous");
-        let _saved = snapshot.keep();
-        // Keep the original outside automatic cleanup until the swap succeeds.
         let work = stage.keep();
-        fs::rename(&live, &previous)?;
+        if self.old.is_some() {
+            move_new(&live, &previous)?;
+        }
+        let mut placed = false;
         let result = (|| -> Result<()> {
-            library::guard((self.probe)())?;
-            ensure!(!addons.join(other).try_exists()?, "Conflict");
-            fs::rename(&incoming, &live)?;
+            self.guard()?;
+            ensure!(!occupied(&other)?, "CONFLICT");
+            move_new(&incoming, &live)?;
+            placed = true;
+            library::verify_path(&live, new, self.probe)?;
+            ensure!(!occupied(&other)?, "CONFLICT");
             Ok(())
         })();
-        if let Err(error) = result {
-            fs::rename(&previous, &live)
-                .context("Rollback failed; original preserved in staging")?;
-            return Err(error);
+        if let Err(err) = result {
+            if placed {
+                move_new(&live, &incoming).context("ROLLBACK")?;
+            }
+            if self.old.is_some() {
+                move_new(&previous, &live).context("ROLLBACK")?;
+            }
+            let _ = fs::remove_dir_all(work);
+            return Err(err);
         }
-        if old.pak {
-            let _ = fs::remove_file(previous);
-        } else {
-            let _ = fs::remove_dir_all(previous);
-        }
-        let _ = fs::remove_dir(work);
+        let _ = fs::remove_dir_all(work);
         Ok(())
     }
+}
+
+pub async fn install(
+    inv: &Inventory,
+    id: String,
+    version: String,
+    from: Option<String>,
+) -> Result<()> {
+    ensure!(!cfg!(feature = "demo") && inv.repo.is_some(), "Unavailable");
+    let folder = tokio::task::spawn_blocking(|| {
+        library::guard(library::state())?;
+        store::folder()?.context("No folder")
+    })
+    .await??;
+    let entry = inv.entries.get(&id).context("Unknown addon")?.clone();
+    ensure!(entry["release"]["version"] == version, "Stale catalog");
+    let (_, versions) = inv.details(&id).await?;
+    let expires = inv.expires;
+    let client = catalog::github_client(90)?;
+    let bytes = download(&client, &entry).await?;
+    tokio::task::spawn_blocking(move || {
+        library::guard(library::state())?;
+        ensure!(store::folder()?.as_ref() == Some(&folder), "Folder changed");
+        let new = versions.first().context("Missing version")?;
+        ensure!(new.version == version && new.id == id, "Unexpected release");
+        let old = from
+            .map(|v| {
+                versions
+                    .iter()
+                    .find(|x| x.version == v)
+                    .context("Unknown version")
+            })
+            .transpose()?;
+        let job = Job {
+            old,
+            new,
+            entry: &entry,
+            expires,
+            probe: library::state,
+            enabled: || true,
+        };
+        job.apply(
+            &folder,
+            &std::env::current_exe()?.with_file_name("backups"),
+            &bytes,
+        )
+    })
+    .await?
 }
 async fn download(client: &reqwest::Client, entry: &Value) -> Result<Vec<u8>> {
     let url = entry["release"]["url"].as_str().context("No URL")?;
@@ -267,7 +366,7 @@ pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Resul
                 "Downgrade"
             );
             let job = Job {
-                old,
+                old: Some(old),
                 new: target,
                 entry,
                 expires: inv.expires,
@@ -301,7 +400,7 @@ pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+
     fn fixture(pak: bool, version: &str) -> Result<(Version, Vec<u8>)> {
         let mut v = Version {
             id: "abc".into(),
@@ -329,6 +428,100 @@ mod tests {
         }
         Ok((v, z.finish()?.into_inner()))
     }
+    #[tokio::test]
+    #[ignore = "Live Registry and GitHub releases. Use an isolated LOCALAPPDATA."]
+    async fn live_catalog_install() -> Result<()> {
+        let profile = store::home()?;
+        ensure!(
+            profile.parent().and_then(Path::file_name)
+                == Some(std::ffi::OsStr::new("aoa-install-test")),
+            "Set a dedicated test profile"
+        );
+        let root = tempfile::tempdir()?;
+        let game = root.path().join("game");
+        fs::create_dir_all(game.join("data/Mods/Addons"))?;
+        let backups = root.path().join("backups");
+        let (_, inv) = catalog::refresh(|_| {}).await?;
+        let client = catalog::github_client(90)?;
+        let mut current = Vec::new();
+        for v in &inv.versions {
+            let (_, versions) = inv.details(&v.id).await?;
+            let new = &versions[0];
+            let entry = &inv.entries[&new.id];
+            let bytes = download(&client, entry).await?;
+            let job = Job {
+                old: None,
+                new,
+                entry,
+                expires: inv.expires,
+                probe: || "closed",
+                enabled: || true,
+            };
+            job.apply(&game, &backups, &bytes)?;
+            println!("Installed {} {}", new.name, new.version);
+            current.push(new.clone());
+        }
+        assert!(!current.is_empty());
+        let scanned = library::scan(game, &current, || "closed")?;
+        assert_eq!(scanned["items"].as_array().unwrap().len(), current.len());
+        assert!(!backups.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn clean_install_and_leftover_settings() -> Result<()> {
+        for pak in [true, false] {
+            let root = tempfile::tempdir()?;
+            let mods = root.path().join("game/data/Mods");
+            let folder = root.path().join("game");
+            let addons = mods.join("Addons");
+            fs::create_dir_all(&addons)?;
+            let backups = root.path().join("backups");
+            let (new, bytes) = fixture(pak, "1.2.0")?;
+            let entry = json!({"release":{"digest":format!("sha256:{}",trust::hash(&bytes))},"manifest":{"configs":["Sample"]}});
+            let job = Job {
+                old: None,
+                new: &new,
+                entry: &entry,
+                expires: i64::MAX,
+                probe: || "closed",
+                enabled: || true,
+            };
+            let live = addons.join(if pak { "Sample.pak" } else { "Sample" });
+            let other = addons.join(if pak { "Sample" } else { "Sample.pak" });
+            fs::write(&other, "unknown")?;
+            assert!(job.apply(&folder, &backups, &bytes).is_err());
+            assert_eq!(fs::read(&other)?, b"unknown");
+            fs::remove_file(&other)?;
+            assert!(job.apply(&folder, &backups, b"corrupt").is_err());
+            assert!(!live.exists());
+            job.apply(&folder, &backups, &bytes)?;
+            assert!(!backups.exists());
+            library::verify_path(&live, &new, job.probe)?;
+            assert!(job.apply(&folder, &backups, &bytes).is_err());
+            fs::rename(&live, root.path().join("removed"))?;
+            fs::create_dir_all(mods.join("Configs/Sample"))?;
+            fs::write(mods.join("Configs/Sample/test.cfg"), "config")?;
+            let denied = root.path().join("denied");
+            fs::write(&denied, "file")?;
+            assert!(job.apply(&folder, &denied, &bytes).is_err());
+            assert!(!live.exists());
+            job.apply(&folder, &backups, &bytes)?;
+            let snapshot = fs::read_dir(&backups)?.next().unwrap()?.path();
+            assert_eq!(
+                fs::read(snapshot.join("Configs/Sample/test.cfg"))?,
+                b"config"
+            );
+            let reinstall = Job {
+                old: Some(&new),
+                ..job
+            };
+            reinstall.apply(&folder, &backups, &bytes)?;
+            assert_eq!(fs::read_dir(&backups)?.count(), 2);
+            library::verify_path(&live, &new, job.probe)?;
+        }
+        Ok(())
+    }
     #[test]
     fn guarded_updates() -> Result<()> {
         for pak in [true, false] {
@@ -349,7 +542,7 @@ mod tests {
             prepare(&before, &old, &live, closed)?;
             let entry = json!({"release":{"digest":format!("sha256:{}",trust::hash(&after))},"manifest":{"configs":["Sample"]}});
             let mut job = Job {
-                old: &old,
+                old: Some(&old),
                 new: &new,
                 entry: &entry,
                 expires: i64::MAX,
