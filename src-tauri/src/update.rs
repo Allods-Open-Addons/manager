@@ -157,6 +157,20 @@ mod tests {
         };
         assert!(release.verify("").is_err());
         assert!(release.verify(&public).is_ok());
+        let stable_signature = release.signature.clone();
+        release.version = "1.2.4-rc.1".into();
+        release.signature = STANDARD.encode(
+            key.sign(
+                format!(
+                    "aoa-manager/windows-x64/v1\n1.2.4-rc.1\n{}\n",
+                    release.sha256
+                )
+                .as_bytes(),
+            )
+            .as_ref(),
+        );
+        assert!(release.verify(&public).is_err());
+        release.signature = stable_signature;
         release.version = "1.2.4".into();
         assert!(release.verify(&public).is_err());
         release.version = "1.2.3".into();

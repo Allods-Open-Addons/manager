@@ -66,6 +66,23 @@ test("CI signing requires a matching encrypted key and signs the built EXE", (t)
     "manager-windows-x64",
   );
   const data = JSON.parse(fs.readFileSync(base + ".json"));
+  const { bump } = require("../tools/version.cjs");
+  bump(root, version + "-rc.1");
+  const rc = run();
+  assert.equal(rc.status, 0, rc.stderr);
+  const rcData = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        root,
+        "dist",
+        "release",
+        "v" + version + "-rc.1",
+        "manager-windows-x64.json",
+      ),
+    ),
+  );
+  assert.equal(rcData.version, version + "-rc.1");
+  assert.notEqual(rcData.signature, data.signature);
   assert.deepEqual(fs.readFileSync(base + ".exe"), bytes);
   assert.equal(data.version, version);
   assert.equal(

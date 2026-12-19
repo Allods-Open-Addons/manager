@@ -1,0 +1,60 @@
+name: Prepare Release
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+        description: Version bump
+      hotfix:
+        type: string
+        description: Optional single fix PR number for a fast-track patch
+      preview:
+        description: Preview only
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency: prepare-manager
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release-preparation
+    timeout-minutes: 15
+    steps:
+      - name: Get Manager bot token
+        if: ${{ !inputs.preview }}
+        id: bot
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.MANAGER_APP_ID }}
+          private-key: ${{ secrets.MANAGER_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token || github.token }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          HOTFIX: ${{ inputs.hotfix }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          git config user.name "Manager release bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node tools/pipeline.cjs prepare
+      - if: ${{ !inputs.preview }}
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BRANCH: ${{ steps.collect.outputs.branch }}
+        run: gh pr create --base main --head "$BRANCH" --title "Manager $BRANCH" --body-file "$RUNNER_TEMP/notes.md"

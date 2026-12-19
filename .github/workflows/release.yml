@@ -1,0 +1,127 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rc_pr:
+        description: Release PR number for a new RC, or blank to retry main
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: manager-release-${{ inputs.rc_pr || github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC_PR: ${{ inputs.rc_pr }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git config user.name "Manager release bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node tools/distribute.cjs plan
+  build:
+    needs: plan
+    if: needs.plan.outputs.sha != ''
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: manager-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: rustup default stable
+      - run: npm ci
+      - run: npm run smoke
+      - id: digest
+        run: |
+          $sum = (Get-FileHash 'dist/tauri/Allods Open Addons.exe').Hash.ToLowerInvariant()
+          "sha256=$sum" >> $env:GITHUB_OUTPUT
+          "Tested EXE SHA-256 $sum" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: manager-${{ needs.plan.outputs.sha }}
+          path: dist/tauri/Allods Open Addons.exe
+          if-no-files-found: error
+          retention-days: 7
+    outputs:
+      digest: ${{ steps.digest.outputs.sha256 }}
+  sign:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: publication
+    concurrency: manager-publication
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: ${{ needs.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: manager-${{ needs.plan.outputs.sha }}
+          path: dist/tauri
+      - name: Verify the tested artifact and revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          node tools/distribute.cjs verify
+          test "$(sha256sum 'dist/tauri/Allods Open Addons.exe' | cut -d ' ' -f1)" = "$EXPECTED"
+          git restore --source="$TARGET" -- package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json
+          test "$(node -p "require('./package.json').version")" = "$VERSION"
+          git show "$TARGET:CHANGELOG.md" | awk '/^## / && ++n==2 {exit} {print}' > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+      - name: Sign the update metadata
+        env:
+          MANAGER_SIGNING_KEY: ${{ secrets.MANAGER_SIGNING_KEY }}
+          MANAGER_SIGNING_PASSPHRASE: ${{ secrets.MANAGER_SIGNING_PASSPHRASE }}
+        run: node tools/release.cjs sign-ci
+      - name: Create a draft for manual publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/distribute.cjs verify
+          flags=()
+          if [[ "$VERSION" == *-rc.* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "v$VERSION" --draft --target "$TARGET" --title "Allods Open Addons v$VERSION" "${flags[@]}" \
+            --notes-file "$RUNNER_TEMP/notes.md" "dist/release/v$VERSION/manager-windows-x64.exe" "dist/release/v$VERSION/manager-windows-x64.json"
