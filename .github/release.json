@@ -1,12 +1,12 @@
 {
-  "base": "6f7e016eabb15c050d466f8b1f290fb4b5a2f175a767275e390c95738499a634",
-  "version": "0.2.2",
+  "base": "e65bc41d372f1d88b539f39ec1e85feba53264a7ba35f4e63b8fc7af8818a123",
+  "version": "0.2.3",
   "mode": "auto",
   "prs": [
     {
-      "number": 2,
-      "sha": "18ecf70ffbc9feb7e656b9d07b9f6961702ba2e3d5bf6de420c4c82834274454",
-      "branch": "ci/release-pipeline"
+      "number": 4,
+      "sha": "adf7c2a1e497c70e198c5150683bdcc8e87ec97bb7dd00cd1390791550f730d1",
+      "branch": "ci/automatic-publication"
     }
   ]
 }

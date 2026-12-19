@@ -116,7 +116,7 @@ jobs:
           MANAGER_SIGNING_KEY: ${{ secrets.MANAGER_SIGNING_KEY }}
           MANAGER_SIGNING_PASSPHRASE: ${{ secrets.MANAGER_SIGNING_PASSPHRASE }}
         run: node tools/release.cjs sign-ci
-      - name: Create a draft for manual publication
+      - name: Stage both signed release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -125,3 +125,8 @@ jobs:
           if [[ "$VERSION" == *-rc.* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "v$VERSION" --draft --target "$TARGET" --title "Allods Open Addons v$VERSION" "${flags[@]}" \
             --notes-file "$RUNNER_TEMP/notes.md" "dist/release/v$VERSION/manager-windows-x64.exe" "dist/release/v$VERSION/manager-windows-x64.json"
+      - name: Verify uploads and publish automatically
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: node tools/publish.cjs
