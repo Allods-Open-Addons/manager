@@ -14,6 +14,11 @@ const en: Record<string, string> = {
   Отмена: "Cancel",
   Установка: "Installing",
   Установлено: "Installed",
+  Заменить: "Replace",
+  "Заменить файлы аддона?": "Replace add-on files?",
+  "Неизвестная версия": "Unknown version",
+  "Подлинность текущих файлов не подтверждена. Они будут заменены версией из каталога.":
+    "The existing files could not be verified. The catalog version will replace them.",
   "Путь занят": "Path in use",
   "Перед установкой сохраним копию аддона и его настроек.":
     "We will save a copy of the addon and its settings before installation.",

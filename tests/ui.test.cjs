@@ -426,9 +426,14 @@ test("catalog installs, confirms a reinstall and blocks conflicting entries", as
   const install = await element(
     '.tile [aria-label="Установить · Example"]:enabled',
   );
-  assert.ok(
-    (await element('.tile [aria-label="Путь занят · Conflict"]')).disabled,
-  );
+  (await element('.tile [aria-label="Заменить · Conflict"]')).click();
+  const dialog = await element('[role="dialog"]');
+  assert.equal(calls.length, 0);
+  Array.from(dialog.querySelectorAll("button"))
+    .find((x) => x.textContent === "Заменить")
+    .click();
+  await element('.tile [aria-label="Переустановить · Conflict"]');
+  assert.deepEqual(calls.pop(), ["def", "1.2.3", null, true]);
   install.click();
   await element('.tile [aria-label="Переустановить · Example"]');
   assert.deepEqual(calls, [["abc", "1.2.3", null]]);
