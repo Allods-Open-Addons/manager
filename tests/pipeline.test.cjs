@@ -120,3 +120,66 @@ test("Integration preserves selected history and stops on conflicts and moved re
   );
   assert.throws(() => mergeSelected(git, [c]), /Conflict in PR #3/);
 });
+
+test("Only a complete, verified draft is published to the selected channel", () => {
+  const { publicationArgs } = require("../tools/publish.cjs");
+  const { createHash } = require("node:crypto");
+  for (const version of ["0.2.3", "0.3.0-rc.1"]) {
+    const rc = version.includes("-rc.");
+    const sha256 = "a".repeat(64);
+    const metadata = JSON.stringify({ version, sha256 });
+    const draft = {
+      id: 123,
+      draft: true,
+      tag_name: "v" + version,
+      target_commitish: "head",
+      prerelease: rc,
+      assets: [
+        {
+          name: "manager-windows-x64.exe",
+          state: "uploaded",
+          digest: "sha256:" + sha256,
+        },
+        {
+          name: "manager-windows-x64.json",
+          state: "uploaded",
+          digest:
+            "sha256:" + createHash("sha256").update(metadata).digest("hex"),
+        },
+      ],
+    };
+    const args = (patch) =>
+      publicationArgs(
+        { ...draft, ...patch },
+        version,
+        "head",
+        sha256,
+        metadata,
+      );
+    assert.deepEqual(args({}), [
+      "-F",
+      "draft=false",
+      "-F",
+      "prerelease=" + rc,
+      "-f",
+      "make_latest=" + !rc,
+    ]);
+    for (const patch of [
+      { draft: false },
+      { tag_name: "v0.2.1" },
+      { target_commitish: "other" },
+      { prerelease: !rc },
+      { assets: [] },
+      { assets: [draft.assets[0], draft.assets[0]] },
+    ])
+      assert.throws(() => args(patch));
+    for (const i of [0, 1]) {
+      const assets = structuredClone(draft.assets);
+      assets[i].digest = "sha256:" + "0".repeat(64);
+      assert.throws(() => args({ assets }));
+    }
+    assert.throws(() =>
+      publicationArgs(draft, version, "head", "b".repeat(64), metadata),
+    );
+  }
+});
