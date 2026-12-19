@@ -22,6 +22,7 @@ export type Catalog =
   | { demo?: boolean; serial: number; items: AddonData[]; error?: false }
   | { demo?: boolean; error: true; items?: never; serial?: never };
 export interface LibraryData {
+  collisions?: string[];
   conflicts?: string[];
   updated?: number;
   failed?: number;
@@ -42,6 +43,7 @@ interface Manager {
     id: string,
     version: string,
     from: string | null,
+    replace?: boolean,
   ): Promise<{ error: boolean; code?: string }>;
   gameState(): Promise<string>;
   library(): Promise<GameResult>;
@@ -61,8 +63,8 @@ window.manager ??= {
   statistics: (versions, force) =>
     invoke<Record<string, number>>("download_statistics", { versions, force }),
   description: (id) => invoke("description", { id }),
-  install: (id, version, from) =>
-    invoke("install_addon", { id, version, from }),
+  install: (id, version, from, replace = false) =>
+    invoke("install_addon", { id, version, from, replace }),
   gameState: () => invoke<string>("game_state"),
   library: () => invoke<GameResult>("library"),
   select: () => invoke<GameResult | null>("select_folder", { language }),

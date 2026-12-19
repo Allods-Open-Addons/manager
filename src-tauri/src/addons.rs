@@ -58,6 +58,33 @@ fn copy_tree(src: &Path, dst: &Path, probe: fn() -> &'static str) -> Result<()> 
     }
     Ok(())
 }
+fn compare_tree(src: &Path, copy: &Path, probe: fn() -> &'static str) -> Result<()> {
+    library::guard(probe())?;
+    let a = fs::symlink_metadata(src)?;
+    let b = fs::symlink_metadata(copy)?;
+    library::safe(&a)?;
+    library::safe(&b)?;
+    ensure!(a.file_type() == b.file_type(), "Changed type");
+    if a.is_dir() {
+        let children = fs::read_dir(src)?.collect::<std::io::Result<Vec<_>>>()?;
+        ensure!(
+            children.len() == fs::read_dir(copy)?.count(),
+            "Changed directory"
+        );
+        for child in children {
+            compare_tree(&child.path(), &copy.join(child.file_name()), probe)?;
+        }
+    } else {
+        use sha2::{Digest, Sha256};
+        let hash = |p: &Path| -> Result<_> {
+            let mut h = Sha256::new();
+            std::io::copy(&mut fs::File::open(p)?, &mut h)?;
+            Ok(h.finalize())
+        };
+        ensure!(a.is_file() && hash(src)? == hash(copy)?, "Changed file");
+    }
+    Ok(())
+}
 fn prepare(bytes: &[u8], v: &Version, target: &Path, probe: fn() -> &'static str) -> Result<()> {
     ensure!(
         v.files.contains_key("AddonDesc.(UIAddon).xdb")
@@ -112,6 +139,7 @@ fn prepare(bytes: &[u8], v: &Version, target: &Path, probe: fn() -> &'static str
 }
 
 struct Job<'a> {
+    replace: Option<&'a [Version]>,
     old: Option<&'a Version>,
     new: &'a Version,
     entry: &'a Value,
@@ -155,14 +183,27 @@ impl Job<'_> {
     fn check_source(&self, live: &Path, other: &Path) -> Result<()> {
         self.guard()?;
         ensure!(!occupied(other)?, "CONFLICT");
-        if let Some(old) = self.old {
+        if let Some(known) = self.replace {
+            let m = fs::symlink_metadata(live)?;
+            library::safe(&m)?;
+            let pak =
+                live.file_name() == Some(std::ffi::OsStr::new(&format!("{}.pak", self.new.name)));
+            ensure!(if pak { m.is_file() } else { m.is_dir() }, "CONFLICT");
+            for v in known.iter().filter(|v| v.pak == pak) {
+                ensure!(
+                    library::verify_path(live, v, self.probe).is_err(),
+                    "CONFLICT"
+                );
+                self.guard()?;
+            }
+        } else if let Some(old) = self.old {
             library::verify_path(live, old, self.probe)?;
         } else {
             ensure!(!occupied(live)?, "CONFLICT");
         }
         Ok(())
     }
-    fn backup(&self, mods: &Path, backups: &Path, live: &Path) -> Result<()> {
+    fn backup(&self, mods: &Path, backups: &Path, live: &Path) -> Result<Option<PathBuf>> {
         let configs = mods.join("Configs");
         let dirs = self.entry["manifest"]["configs"]
             .as_array()
@@ -179,8 +220,8 @@ impl Job<'_> {
                 }
             }
         }
-        if self.old.is_none() && saved.is_empty() {
-            return Ok(());
+        if self.replace.is_none() && self.old.is_none() && saved.is_empty() {
+            return Ok(None);
         }
         fs::create_dir_all(backups)?;
         check_dir(backups)?;
@@ -191,12 +232,14 @@ impl Job<'_> {
         let snapshot = tempfile::Builder::new()
             .prefix(&format!("{}-", self.new.name))
             .tempdir_in(backups)?;
-        if let Some(old) = self.old {
+        if self.old.is_some() || self.replace.is_some() {
             let copy = snapshot
                 .path()
                 .join(live.file_name().context("Missing name")?);
             copy_tree(live, &copy, self.probe)?;
-            library::verify_path(&copy, old, self.probe)?;
+            if let Some(old) = self.old {
+                library::verify_path(&copy, old, self.probe)?;
+            }
         }
         if !saved.is_empty() {
             let to = snapshot.path().join("Configs");
@@ -209,8 +252,7 @@ impl Job<'_> {
         let mut f = fs::File::create_new(snapshot.path().join("backup.json"))?;
         f.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
         f.sync_all()?;
-        let _saved = snapshot.keep();
-        Ok(())
+        Ok(Some(snapshot.keep()))
     }
     fn apply(&self, folder: &Path, backups: &Path, bytes: &[u8]) -> Result<()> {
         self.guard()?;
@@ -237,21 +279,33 @@ impl Job<'_> {
         let pak = addons.join(format!("{}.pak", new.name));
         let dir = addons.join(&new.name);
         let (live, other) = if new.pak { (pak, dir) } else { (dir, pak) };
-        self.check_source(&live, &other)?;
+        let (source, alternate) = if self.replace.is_some() && occupied(&other)? {
+            (&other, &live)
+        } else {
+            (&live, &other)
+        };
+        self.check_source(source, alternate)?;
         let stage = tempfile::Builder::new().prefix(".aoa-").tempdir_in(mods)?;
         let incoming = stage.path().join("incoming");
         prepare(bytes, new, &incoming, self.probe)?;
-        self.backup(mods, backups, &live).context("BACKUP")?;
-        self.check_source(&live, &other)?;
+        let snapshot = self.backup(mods, backups, source).context("BACKUP")?;
+        self.check_source(source, alternate)?;
         self.guard()?;
         let previous = stage.path().join("previous");
         let work = stage.keep();
-        if self.old.is_some() {
-            move_new(&live, &previous)?;
+        if snapshot.is_some() && (self.old.is_some() || self.replace.is_some()) {
+            move_new(source, &previous)?;
         }
         let mut placed = false;
         let result = (|| -> Result<()> {
             self.guard()?;
+            if self.replace.is_some() {
+                let copy = snapshot
+                    .context("BACKUP")?
+                    .join(source.file_name().context("Missing source")?);
+                compare_tree(&previous, &copy, self.probe).context("BACKUP")?;
+                self.guard()?;
+            }
             ensure!(!occupied(&other)?, "CONFLICT");
             move_new(&incoming, &live)?;
             placed = true;
@@ -263,8 +317,8 @@ impl Job<'_> {
             if placed {
                 move_new(&live, &incoming).context("ROLLBACK")?;
             }
-            if self.old.is_some() {
-                move_new(&previous, &live).context("ROLLBACK")?;
+            if self.old.is_some() || self.replace.is_some() {
+                move_new(&previous, source).context("ROLLBACK")?;
             }
             let _ = fs::remove_dir_all(work);
             return Err(err);
@@ -279,6 +333,7 @@ pub async fn install(
     id: String,
     version: String,
     from: Option<String>,
+    replace: bool,
 ) -> Result<()> {
     ensure!(!cfg!(feature = "demo") && inv.repo.is_some(), "Unavailable");
     let folder = tokio::task::spawn_blocking(|| {
@@ -297,6 +352,7 @@ pub async fn install(
         ensure!(store::folder()?.as_ref() == Some(&folder), "Folder changed");
         let new = versions.first().context("Missing version")?;
         ensure!(new.version == version && new.id == id, "Unexpected release");
+        ensure!(!replace || from.is_none(), "CONFLICT");
         let old = from
             .map(|v| {
                 versions
@@ -306,6 +362,7 @@ pub async fn install(
             })
             .transpose()?;
         let job = Job {
+            replace: replace.then_some(&versions),
             old,
             new,
             entry: &entry,
@@ -366,6 +423,7 @@ pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Resul
                 "Downgrade"
             );
             let job = Job {
+                replace: None,
                 old: Some(old),
                 new: target,
                 entry,
@@ -450,6 +508,7 @@ mod tests {
             let entry = &inv.entries[&new.id];
             let bytes = download(&client, entry).await?;
             let job = Job {
+                replace: None,
                 old: None,
                 new,
                 entry,
@@ -480,6 +539,7 @@ mod tests {
             let (new, bytes) = fixture(pak, "1.2.0")?;
             let entry = json!({"release":{"digest":format!("sha256:{}",trust::hash(&bytes))},"manifest":{"configs":["Sample"]}});
             let job = Job {
+                replace: None,
                 old: None,
                 new: &new,
                 entry: &entry,
@@ -542,6 +602,7 @@ mod tests {
             prepare(&before, &old, &live, closed)?;
             let entry = json!({"release":{"digest":format!("sha256:{}",trust::hash(&after))},"manifest":{"configs":["Sample"]}});
             let mut job = Job {
+                replace: None,
                 old: Some(&old),
                 new: &new,
                 entry: &entry,
@@ -570,6 +631,47 @@ mod tests {
             );
             assert!(job.apply(&game, &backups, &after).is_err());
             library::verify_path(&live, &new, closed)?;
+        }
+        Ok(())
+    }
+    #[test]
+    fn replace_only_unknown() -> Result<()> {
+        for pak in [true, false] {
+            let root = tempfile::tempdir()?;
+            let folder = root.path();
+            let addons = folder.join("data/Mods/Addons");
+            fs::create_dir_all(&addons)?;
+            let backups = folder.join("backups");
+            let (new, bytes) = fixture(pak, "1.2.0")?;
+            let entry = json!({"release":{"digest":format!("sha256:{}",trust::hash(&bytes))},"manifest":{"configs":[]}});
+            let job = Job {
+                old: None,
+                replace: Some(std::slice::from_ref(&new)),
+                new: &new,
+                entry: &entry,
+                expires: i64::MAX,
+                probe: || "closed",
+                enabled: || true,
+            };
+            let dir = addons.join("Sample");
+            let file = addons.join("Sample.pak");
+            fs::create_dir(&dir)?;
+            fs::write(dir.join("note"), "unknown")?;
+            fs::write(&file, "unknown")?;
+            assert!(job.apply(folder, &backups, &bytes).is_err());
+            let name = if pak {
+                fs::remove_file(&file)?;
+                "Sample/note"
+            } else {
+                fs::remove_dir_all(&dir)?;
+                "Sample.pak"
+            };
+            job.apply(folder, &backups, &bytes)?;
+            assert_eq!(
+                fs::read(fs::read_dir(&backups)?.next().unwrap()?.path().join(name))?,
+                b"unknown"
+            );
+            assert!(job.apply(folder, &backups, &bytes).is_err());
         }
         Ok(())
     }

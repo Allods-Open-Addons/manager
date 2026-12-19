@@ -197,12 +197,13 @@ async fn install_addon(
     id: String,
     version: String,
     from: Option<String>,
+    replace: bool,
 ) -> Value {
     let state = app.state::<Shared>();
     let _catalog = state.refresh.lock().await;
     let _permit = state.scanner.lock().await;
     let inv = state.current.lock().await.clone();
-    match addons::install(&inv, id, version, from).await {
+    match addons::install(&inv, id, version, from, replace).await {
         Ok(()) => json!({"error":false}),
         Err(e) => failure(e),
     }

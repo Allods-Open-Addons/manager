@@ -19,7 +19,7 @@ const errors: Record<string, string> = {
   RUNNING: "Закройте игру и повторите попытку.",
   UNKNOWN: "Не удалось проверить, запущена ли игра.",
 };
-type Request = { addon: AddonData; from: string | null };
+type Request = { addon: AddonData; from: string | null; replace?: boolean };
 export function useInstall(
   library: LibraryData,
   blocked: string,
@@ -35,8 +35,16 @@ export function useInstall(
     const id = setTimeout(() => notify(""), 6000);
     return () => clearTimeout(id);
   }, [status]);
-  const action = ({ addon, from }: Request) =>
-    tr(!from ? "Установить" : from === addon.v ? "Переустановить" : "Обновить");
+  const action = ({ addon, from, replace }: Request) =>
+    replace
+      ? tr("Заменить")
+      : tr(
+          !from
+            ? "Установить"
+            : from === addon.v
+              ? "Переустановить"
+              : "Обновить",
+        );
   async function run(request: Request) {
     const { addon: a, from } = request;
     if (blocked || active || !window.manager.install) return;
@@ -46,10 +54,13 @@ export function useInstall(
     const description =
       a.name + " " + (from && from !== a.v ? from + " → " : "") + a.v;
     try {
-      const result = await window.manager.install(a.i, a.v, from);
+      const result = request.replace
+        ? await window.manager.install(a.i, a.v, null, true)
+        : await window.manager.install(a.i, a.v, from);
       if (result.error) throw result.code;
       save((old) => ({
         ...old,
+        conflicts: old.conflicts?.filter((x) => x !== a.i),
         items: [
           ...old.items.filter((x) => x.id !== a.i),
           { id: a.i, name: a.installName, version: a.v },
@@ -72,12 +83,14 @@ export function useInstall(
     if (!window.manager.install) return null;
     const conflict = library.conflicts?.includes(addon.i);
     const from = library.items.find((x) => x.id === addon.i)?.version ?? null;
-    const label = conflict
+    const collision =
+      library.collisions?.includes(addon.i) || (conflict && !!from);
+    const label = collision
       ? tr("Путь занят")
       : !library.folder
         ? tr("Выбрать папку")
-        : action({ addon, from });
-    const reason = blocked || (conflict ? tr(errors.CONFLICT) : "");
+        : action({ addon, from, replace: conflict });
+    const reason = blocked || (collision ? tr(errors.CONFLICT) : "");
     return (
       <span className="installSlot" title={reason || label}>
         <Button
@@ -87,7 +100,7 @@ export function useInstall(
           disabled={!!reason || !!active}
           onClick={() => {
             if (!library.folder) choose();
-            else if (from) ask({ addon, from });
+            else if (from || conflict) ask({ addon, from, replace: conflict });
             else void run({ addon, from });
           }}
         >
@@ -110,18 +123,27 @@ export function useInstall(
       <DialogSurface>
         <DialogBody>
           <DialogTitle>
-            {confirmation.from === confirmation.addon.v
-              ? tr("Переустановить аддон?")
-              : tr("Обновить аддон?")}
+            {confirmation.replace
+              ? tr("Заменить файлы аддона?")
+              : confirmation.from === confirmation.addon.v
+                ? tr("Переустановить аддон?")
+                : tr("Обновить аддон?")}
           </DialogTitle>
           <DialogContent>
             <strong>
-              {confirmation.addon.name} · {confirmation.from}
+              {confirmation.addon.name} ·{" "}
+              {confirmation.replace
+                ? tr("Неизвестная версия")
+                : confirmation.from}
               {confirmation.from !== confirmation.addon.v
                 ? " → " + confirmation.addon.v
                 : ""}
             </strong>
             <p>
+              {confirmation.replace &&
+                tr(
+                  "Подлинность текущих файлов не подтверждена. Они будут заменены версией из каталога.",
+                )}{" "}
               {blocked ||
                 tr("Перед установкой сохраним копию аддона и его настроек.")}
             </p>

@@ -351,7 +351,15 @@ fn scan_with(
         })
         .map(|v| v.id.as_str())
         .collect();
-    Ok(json!({"folder":folder,"items":items,"conflicts":conflicts}))
+    let collisions: HashSet<_> = versions
+        .iter()
+        .filter(|v| {
+            let name = v.name.to_ascii_lowercase();
+            occupied.contains(&name) && occupied.contains(&format!("{name}.pak"))
+        })
+        .map(|v| v.id.as_str())
+        .collect();
+    Ok(json!({"folder":folder,"items":items,"conflicts":conflicts,"collisions":collisions}))
 }
 
 #[cfg(test)]
