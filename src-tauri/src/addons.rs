@@ -203,7 +203,13 @@ impl Job<'_> {
         }
         Ok(())
     }
-    fn backup(&self, mods: &Path, backups: &Path, live: &Path) -> Result<Option<PathBuf>> {
+    fn backup(
+        &self,
+        mods: &Path,
+        backups: &Path,
+        live: &Path,
+        removing: bool,
+    ) -> Result<Option<PathBuf>> {
         let configs = mods.join("Configs");
         let dirs = self.entry["manifest"]["configs"]
             .as_array()
@@ -248,11 +254,75 @@ impl Job<'_> {
                 copy_tree(&configs.join(key), &to.join(key), self.probe)?;
             }
         }
-        let manifest = json!({"id":self.new.id,"name":self.new.name,"version":self.old.map(|v|&v.version),"to":self.new.version,"created":chrono::Utc::now().to_rfc3339(),"configs":saved});
+        let manifest = json!({"id":self.new.id,"name":self.new.name,"version":self.old.map(|v|&v.version),"to":(!removing).then_some(&self.new.version),"operation":if removing {"remove"} else {"install"},"created":chrono::Utc::now().to_rfc3339(),"configs":saved});
         let mut f = fs::File::create_new(snapshot.path().join("backup.json"))?;
         f.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
         f.sync_all()?;
         Ok(Some(snapshot.keep()))
+    }
+    fn remove(&self, folder: &Path, backups: &Path, keep: bool) -> Result<()> {
+        let old = self.old.context("Missing version")?;
+        component(&old.name)?;
+        self.guard()?;
+        let (_, addons) = library::locations(folder.to_owned())?;
+        let mods = addons.parent().context("No Mods")?;
+        let pak = addons.join(format!("{}.pak", old.name));
+        let dir = addons.join(&old.name);
+        let (live, other) = if old.pak { (pak, dir) } else { (dir, pak) };
+        self.check_source(&live, &other)?;
+        let snapshot = self
+            .backup(mods, backups, &live, true)
+            .context("BACKUP")?
+            .context("BACKUP")?;
+        let mut paths = vec![(
+            live.clone(),
+            snapshot.join(live.file_name().context("Missing name")?),
+        )];
+        let configs = snapshot.join("Configs");
+        if !keep && occupied(&configs)? {
+            check_dir(&configs)?;
+            for child in fs::read_dir(configs)? {
+                let child = child?;
+                let key = child.file_name();
+                let name = key.to_str().context("Invalid config")?;
+                component(name)?;
+                ensure!(
+                    self.entry["manifest"]["configs"]
+                        .as_array()
+                        .context("Configs")?
+                        .iter()
+                        .any(|x| x == name),
+                    "CONFLICT"
+                );
+                paths.push((mods.join("Configs").join(key), child.path()));
+            }
+        }
+        self.check_source(&live, &other)?;
+        let stage = tempfile::Builder::new()
+            .prefix(".aoa-remove-")
+            .tempdir_in(mods)?
+            .keep();
+        let mut moved = Vec::new();
+        let result = (|| -> Result<()> {
+            for (i, (path, copy)) in paths.iter().enumerate() {
+                self.guard()?;
+                check_dir(path.parent().context("Missing parent")?)?;
+                let tmp = stage.join(i.to_string());
+                move_new(path, &tmp)?;
+                moved.push((tmp.clone(), path));
+                compare_tree(&tmp, copy, self.probe).context("BACKUP")?;
+            }
+            self.guard()
+        })();
+        if result.is_err() {
+            let mut failed = false;
+            for (tmp, path) in moved.into_iter().rev() {
+                failed |= move_new(&tmp, path).is_err();
+            }
+            ensure!(!failed, "ROLLBACK");
+        }
+        fs::remove_dir_all(stage)?;
+        result
     }
     fn apply(&self, folder: &Path, backups: &Path, bytes: &[u8]) -> Result<()> {
         self.guard()?;
@@ -288,7 +358,9 @@ impl Job<'_> {
         let stage = tempfile::Builder::new().prefix(".aoa-").tempdir_in(mods)?;
         let incoming = stage.path().join("incoming");
         prepare(bytes, new, &incoming, self.probe)?;
-        let snapshot = self.backup(mods, backups, source).context("BACKUP")?;
+        let snapshot = self
+            .backup(mods, backups, source, false)
+            .context("BACKUP")?;
         self.check_source(source, alternate)?;
         self.guard()?;
         let previous = stage.path().join("previous");
@@ -326,6 +398,56 @@ impl Job<'_> {
         let _ = fs::remove_dir_all(work);
         Ok(())
     }
+}
+
+pub async fn remove(inv: &Inventory, id: String, version: String, keep: bool) -> Result<()> {
+    ensure!(!cfg!(feature = "demo") && inv.repo.is_some(), "Unavailable");
+    let entry = inv.entries.get(&id).context("Unknown addon")?.clone();
+    if !keep {
+        let keys = entry["manifest"]["configs"].as_array().context("Configs")?;
+        for (other, resource) in &inv.entries {
+            if other == &id {
+                continue;
+            }
+            for key in resource["manifest"]["configs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let name = key.as_str().context("Invalid config")?;
+                ensure!(
+                    !keys.iter().any(|x| x
+                        .as_str()
+                        .is_some_and(|s| s.to_lowercase() == name.to_lowercase())),
+                    "CONFLICT"
+                );
+            }
+        }
+    }
+    let (_, versions) = inv.details(&id).await?;
+    let expires = inv.expires;
+    tokio::task::spawn_blocking(move || {
+        let folder = store::folder()?.context("No folder")?;
+        let old = versions
+            .iter()
+            .find(|x| x.id == id && x.version == version)
+            .context("Unknown version")?;
+        let job = Job {
+            old: Some(old),
+            replace: None,
+            new: old,
+            entry: &entry,
+            expires,
+            probe: library::state,
+            enabled: || true,
+        };
+        job.remove(
+            &folder,
+            &std::env::current_exe()?.with_file_name("backups"),
+            keep,
+        )
+    })
+    .await?
 }
 
 pub async fn install(
@@ -672,6 +794,96 @@ mod tests {
                 b"unknown"
             );
             assert!(job.apply(folder, &backups, &bytes).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn game_launch_rolls_back_files() -> Result<()> {
+        thread_local! {
+            static LIVE:std::cell::RefCell<PathBuf>=std::cell::RefCell::default();
+        }
+        fn probe() -> &'static str {
+            LIVE.with(|p| {
+                if p.borrow().exists() {
+                    "closed"
+                } else {
+                    "running"
+                }
+            })
+        }
+        for pak in [true, false] {
+            let root = tempfile::tempdir()?;
+            let folder = root.path();
+            let addons = folder.join("data/Mods/Addons");
+            fs::create_dir_all(&addons)?;
+            let live = addons.join(if pak { "Sample.pak" } else { "Sample" });
+            LIVE.with(|p| *p.borrow_mut() = live.clone());
+            let (old, before) = fixture(pak, "1.0.0")?;
+            let (new, bytes) = fixture(pak, "1.2.0")?;
+            prepare(&before, &old, &live, || "closed")?;
+            let entry = json!({"release":{"digest":format!("sha256:{}",trust::hash(&bytes))},"manifest":{"configs":[]}});
+            let job = Job {
+                old: Some(&old),
+                replace: None,
+                new: &new,
+                entry: &entry,
+                expires: i64::MAX,
+                probe,
+                enabled: || true,
+            };
+            let backups = folder.join("backups");
+            assert_eq!(
+                job.apply(folder, &backups, &bytes).unwrap_err().to_string(),
+                "RUNNING"
+            );
+            library::verify_path(&live, &old, probe)?;
+            assert!(job.remove(folder, &backups, false).is_err());
+            library::verify_path(&live, &old, probe)?;
+        }
+        Ok(())
+    }
+    #[test]
+    fn remove_verified_only() -> Result<()> {
+        for pak in [true, false] {
+            for keep in [true, false] {
+                let root = tempfile::tempdir()?;
+                let folder = root.path();
+                let mods = folder.join("data/Mods");
+                let addons = mods.join("Addons");
+                fs::create_dir_all(&addons)?;
+                let backups = folder.join("backups");
+                let (old, bytes) = fixture(pak, "1.0.0")?;
+                let entry = json!({"manifest":{"configs":["Sample"]}});
+                let job = Job {
+                    old: Some(&old),
+                    replace: None,
+                    new: &old,
+                    entry: &entry,
+                    expires: i64::MAX,
+                    probe: || "closed",
+                    enabled: || true,
+                };
+                let name = if pak { "Sample.pak" } else { "Sample" };
+                let live = addons.join(name);
+                fs::write(&live, "unknown")?;
+                assert!(job.remove(folder, &backups, keep).is_err());
+                assert_eq!(fs::read(&live)?, b"unknown");
+                fs::remove_file(&live)?;
+                prepare(&bytes, &old, &live, job.probe)?;
+                let config = mods.join("Configs/Sample");
+                fs::create_dir_all(&config)?;
+                fs::write(config.join("prefs"), "test")?;
+                fs::write(mods.join("Configs/Other"), "other")?;
+                assert!(job.remove(folder, &mods, keep).is_err());
+                assert!(live.exists() && config.exists());
+                job.remove(folder, &backups, keep)?;
+                assert!(!live.exists());
+                assert_eq!(config.exists(), keep);
+                assert_eq!(fs::read(mods.join("Configs/Other"))?, b"other");
+                let copy = fs::read_dir(&backups)?.next().unwrap()?.path();
+                library::verify_path(&copy.join(name), &old, job.probe)?;
+                assert_eq!(fs::read(copy.join("Configs/Sample/prefs"))?, b"test");
+            }
         }
         Ok(())
     }

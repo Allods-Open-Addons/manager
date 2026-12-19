@@ -14,6 +14,15 @@ const en: Record<string, string> = {
   Отмена: "Cancel",
   Установка: "Installing",
   Установлено: "Installed",
+  Удалить: "Remove",
+  "Аддон удалён": "Add-on removed",
+  "Не удалось сохранить копию. Удаление отменено.":
+    "Could not save a backup. Removal canceled.",
+  "Не удалось удалить аддон.": "Could not remove the add-on.",
+  "Удалить аддон?": "Remove add-on?",
+  "Перед удалением сохраним копию аддона и его настроек.":
+    "The add-on and its settings will be backed up before removal.",
+  "Оставить настройки в игре": "Keep settings in the game",
   Заменить: "Replace",
   "Заменить файлы аддона?": "Replace add-on files?",
   "Неизвестная версия": "Unknown version",

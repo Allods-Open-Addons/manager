@@ -39,6 +39,11 @@ interface Manager {
     force: boolean,
   ): Promise<Record<string, number>>;
   description?(id: string): Promise<{ ru: string; en: string }>;
+  remove?(
+    id: string,
+    version: string,
+    keepSettings: boolean,
+  ): Promise<{ error: boolean; code?: string }>;
   install?(
     id: string,
     version: string,
@@ -63,6 +68,8 @@ window.manager ??= {
   statistics: (versions, force) =>
     invoke<Record<string, number>>("download_statistics", { versions, force }),
   description: (id) => invoke("description", { id }),
+  remove: (id, version, keepSettings) =>
+    invoke("remove_addon", { id, version, keepSettings }),
   install: (id, version, from, replace = false) =>
     invoke("install_addon", { id, version, from, replace }),
   gameState: () => invoke<string>("game_state"),
