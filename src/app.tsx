@@ -771,6 +771,27 @@ function Empty({
     </section>
   );
 }
+// The snapshot is for display only. Installation always uses the live scan.
+function readSnapshot(): LibraryData | null {
+  try {
+    const data = JSON.parse(localStorage.getItem("lastLibrary") ?? "null");
+    if (
+      typeof data?.folder === "string" &&
+      Array.isArray(data.items) &&
+      data.items.every(
+        (row: LibraryData["items"][number]) =>
+          typeof row?.id === "string" &&
+          typeof row.name === "string" &&
+          typeof row.version === "string",
+      )
+    )
+      return data;
+  } catch {
+    // Storage can be unavailable or contain an incomplete previous snapshot.
+  }
+  return null;
+}
+
 function App() {
   const [storageError, setStorageError] = useState(settingsError);
   useEffect(() => {
@@ -795,6 +816,17 @@ function App() {
     [library, save] = useState<LibraryData>({ items: [] }),
     [game, setGame] = useState("checking"),
     [warnings, warn] = useState<Record<number, string>>({});
+  const [snapshot, setSnapshot] = useState(readSnapshot);
+  useEffect(() => {
+    if (!library.folder || catalog?.demo || catalog?.error || !catalog) return;
+    const data = { folder: library.folder, items: library.items };
+    setSnapshot(data);
+    try {
+      localStorage.setItem("lastLibrary", JSON.stringify(data));
+    } catch {
+      // Keep the in-memory snapshot even if storage is unavailable.
+    }
+  }, [library]);
   const [downloads, setDownloads] = useState<Record<string, number>>({});
   useEffect(() => {
     const read = window.manager.statistics;
@@ -868,8 +900,11 @@ function App() {
       .catch(() => ({ error: true as const }));
     show({ ...result, manual });
     pending(false);
-    await loadGame(false, 0);
-    ready(!result.error);
+    if (!result.error) await loadGame(false, 0);
+    if (!initialized.current) {
+      initialized.current = true;
+      ready(!result.error);
+    }
     record(
       tr("Каталог"),
       result.error
@@ -922,6 +957,8 @@ function App() {
         !!msg,
       );
   }
+  const initialized = React.useRef(false);
+  const pauseRefresh = React.useRef(false);
   useEffect(() => {
     loadCatalog();
     let alive = true,
@@ -932,18 +969,17 @@ function App() {
       if (!alive) return;
       setGame(state);
       if (last && last !== "closed" && state === "closed") {
-        if (await automatic()) await loadCatalog();
-        else await loadGame(false, 0);
+        await loadCatalog();
       }
       last = state;
       if (alive) timer = setTimeout(poll, 3000);
     }
     poll();
     const interval = setInterval(
-      async () => {
-        if ((await automatic()) && alive) await loadCatalog();
+      () => {
+        if (alive && !pauseRefresh.current) void loadCatalog();
       },
-      6 * 60 * 60 * 1000,
+      15 * 60 * 1000,
     );
     return () => {
       clearInterval(interval);
@@ -969,6 +1005,8 @@ function App() {
     record,
   );
   const install = catalog?.demo || !window.manager.install ? null : controls;
+  pauseRefresh.current = busy || !!install?.active || !!demo;
+  const lastLibrary = blocked && !catalog?.demo ? snapshot : null;
   const themeButton = (
     <Tool
       label={dark ? tr("Светлая тема") : tr("Тёмная тема")}
@@ -1054,7 +1092,11 @@ function App() {
                 {page === 1
                   ? info
                   : page === 0
-                    ? gameMessage ||
+                    ? (lastLibrary && game === "running"
+                        ? tr(
+                            "Игра запущена. Показан последний сохранённый список.",
+                          )
+                        : gameMessage) ||
                       warnings[0] ||
                       library.folder ||
                       tr("Папка игры не выбрана")
@@ -1151,7 +1193,12 @@ function App() {
             </>
           )}
           {page === 0 &&
-            (blocked || busy || catalog?.error ? (
+            (lastLibrary ? (
+              <Library
+                {...{ demo, items, choose, query, search, blocked }}
+                library={lastLibrary}
+              />
+            ) : blocked || busy || catalog?.error ? (
               <Empty
                 title={
                   blocked

@@ -3,7 +3,7 @@ import { Switch } from "@fluentui/react-components";
 import { invoke } from "@tauri-apps/api/core";
 import { tr } from "./language";
 
-type Setting = "startup" | "addons";
+type Setting = "startup" | "addons" | "tray";
 export function automation(setting: Setting, enabled?: boolean) {
   return invoke<boolean>("automation", { setting, enabled: enabled ?? null });
 }
@@ -13,6 +13,10 @@ export function Automation({ refresh }: { refresh: () => void }) {
       <Preference
         setting="startup"
         title={tr("Запускать при входе в Windows")}
+      />
+      <Preference
+        setting="tray"
+        title={tr("Сворачивать в трей при закрытии окна")}
       />
       <Preference
         setting="addons"
@@ -71,11 +75,13 @@ function Preference({
         <small role="status" className={failed ? "folderError" : ""}>
           {failed
             ? tr("Не удалось изменить настройку.")
-            : setting === "addons"
-              ? tr(
-                  "Только при закрытой игре. Перед обновлением сохраняется копия.",
-                )
-              : tr("Запускать Manager для текущего пользователя.")}
+            : setting === "tray"
+              ? tr("Если выключено, закрытие окна завершает работу Manager.")
+              : setting === "addons"
+                ? tr(
+                    "Только при закрытой игре. Перед обновлением сохраняется копия.",
+                  )
+                : tr("Запускать Manager для текущего пользователя.")}
         </small>
       </div>
       <Switch

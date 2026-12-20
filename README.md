@@ -19,7 +19,13 @@ and can update installed addons.
 
 Manager scans `data/Mods/Addons` only when the game is closed. If Manager
 cannot determine the state of the game, it stops the scan. The list
-refreshes after you close the game.
+refreshes after you close the game. While the game runs, **My addons**
+shows the last saved list in read-only mode, even after restarting Manager.
+
+In **Settings**, enable **Minimize to the system tray on close** to keep
+Manager running in the background. Otherwise closing the window exits
+Manager. Click the tray icon or start Manager again to restore its window.
+Right-click the icon and choose **Exit** to quit.
 
 ## Find an addon
 
@@ -43,7 +49,8 @@ files. Manager can read a folder or a `.pak` file.
 Open **Settings** and turn on **Update addons automatically**. This option
 is off by default. Manager checks for updates when you enable the option,
 start Manager, close the game, select a game folder, or refresh the list.
-It also checks every six hours while it is open.
+Manager refreshes the catalog every 15 minutes even when automatic
+installation is off. Installation waits until the game closes.
 
 Manager updates one addon at a time. It keeps the installation format.
 Before replacement, it copies the installed addon and its existing
@@ -56,7 +63,9 @@ not install new addons or restore copies from the user interface.
 
 ## Update Manager
 
-In **Settings**, go to **System**. Select **Check for updates**.
+Manager checks at startup and hourly until it finds an update. Choose
+**Update** to confirm installation or **Later** to defer it.
+To check manually, in **Settings**, go to **System**. Select **Check for updates**.
 If an update is available, select **Update app**. Restart Manager after
 the update. Manager keeps the same executable path and saves the previous
 version in `%LOCALAPPDATA%\Allods Open Addons\updates\previous.exe` after restart. A local build with no public update key

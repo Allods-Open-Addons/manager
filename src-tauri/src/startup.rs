@@ -57,6 +57,7 @@ fn startup(change: Option<bool>) -> Result<bool> {
 pub fn automation(setting: String, enabled: Option<bool>) -> Result<bool, String> {
     match setting.as_str() {
         "startup" => startup(enabled),
+        "tray" => store::close_to_tray(enabled),
         "addons" => store::auto_update(enabled),
         _ => Err(anyhow::anyhow!("Unknown setting")),
     }

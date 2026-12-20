@@ -35,7 +35,7 @@ test("filter tags, author and short download counts", () => {
   assert.equal(fmt(12345), "12345");
   assert.equal(fmt(null), "—");
 });
-async function mount(t, manager, update) {
+async function mount(t, manager, update, prepare) {
   const w = new JSDOM(await fs.readFile("dist/ui/index.html", "utf8"), {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -75,6 +75,7 @@ async function mount(t, manager, update) {
           return { limit: { amount: 250, unit: "MB" }, used: 0 };
       },
     };
+  prepare?.(w);
   w.eval(await fs.readFile("dist/ui/app.js", "utf8"));
   async function element(selector) {
     for (let i = 0; i < 60; i++) {
@@ -116,7 +117,7 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
     ["Мои аддоны", "Каталог", "Настройки"],
   );
   w.manager.select = async () => ({ error: true, code: "ENOENT" });
-  const flags = { startup: false, addons: false };
+  const flags = { startup: false, addons: false, tray: false };
   let saved, preferences;
   let cache = { limit: { amount: 250, unit: "MB" }, used: 2 * 1024 * 1024 };
   w.__TAURI_INTERNALS__ = {
@@ -149,6 +150,10 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   const startup = await element("#auto-startup:enabled");
   const automatic = await element("#auto-addons:enabled");
   assert.ok(!startup.checked && !automatic.checked);
+  const tray = await element("#auto-tray:enabled");
+  tray.click();
+  await delay(40);
+  assert.ok(tray.checked && flags.tray && !flags.startup && !flags.addons);
   startup.click();
   await delay(40);
   assert.ok(flags.startup && !flags.addons && startup.checked);
@@ -165,9 +170,11 @@ test("render verified entries, filter tags and strip unsafe markup", async (t) =
   update.click();
   await delay(50);
   assert.match(w.document.querySelector(".updateRow").textContent, /0\.3\.0/);
-  update.click();
+  (await element(".managerUpdate")).querySelectorAll("button")[1].click();
   await delay(50);
   assert.ok(!update.disabled);
+  (await element(".managerUpdate button")).click();
+  await delay(100);
   const scale = await element("select#ui-scale");
   assert.equal(scale.value, "100");
   scale.value = "125";
@@ -463,6 +470,25 @@ test("catalog installs, confirms a reinstall and blocks conflicting entries", as
   assert.deepEqual(errors, []);
 });
 
+test("running game keeps the last verified list read-only", async (t) => {
+  const { w, element } = await mount(t, {
+    gameState: async () => "running",
+    catalog: async () => ({ serial: 10, items: [addon] }),
+    library: async () => ({ error: true, code: "RUNNING" }),
+    install: async () => assert.fail("read only"),
+  });
+  w.localStorage.setItem(
+    "lastLibrary",
+    JSON.stringify({
+      folder: "game",
+      items: [{ name: "Saved", id: "abc", version: "1.0" }],
+    }),
+  );
+  (await element("nav button")).click();
+  assert.equal((await element(".library strong")).textContent, "Saved");
+  assert.equal(w.document.querySelector(".menuSlot button:enabled"), null);
+});
+
 test("running game disables manual installation", async (t) => {
   const { element } = await mount(t, {
     gameState: async () => "running",
@@ -577,8 +603,13 @@ test("startup check runs alongside catalog and Later defers installation", async
   const install = await element(".updateRow button");
   assert.equal(calls.length, 1);
   install.click();
+  assert.equal(calls.length, 1);
+  (await element(".managerUpdate")).querySelectorAll("button")[1].click();
   assert.deepEqual(calls[1], [false, true, "9.0.0"]);
   finish({ status: "installed", version: "9.0.0" });
+  await delay(80);
+  (await element(".managerUpdate button")).click();
+  await delay(120);
 });
 test("startup update installs only the confirmed version", async (t) => {
   const calls = [];
@@ -598,7 +629,53 @@ test("startup update installs only the confirmed version", async (t) => {
     [true, "9.1.0"],
   ]);
   assert.match(prompt.textContent, /Перезапустите/);
+  prompt.querySelector("button").click();
+  await delay(120);
 });
+test("scheduled checks refresh the catalog with automation off and never install Manager", async (t) => {
+  const timers = new Map(),
+    checks = [];
+  let serial = 0;
+  const { element, w } = await mount(
+    t,
+    {
+      gameState: async () => "closed",
+      catalog: async () => ({ serial: ++serial, items: [addon] }),
+      library: async () => ({
+        folder: "game",
+        items: [{ id: "abc", name: "Local", version: "1.2.3" }],
+      }),
+    },
+    (args) => {
+      checks.push(args.install);
+      return {
+        status: checks.length === 1 ? "current" : "available",
+        version: "9.2.0",
+      };
+    },
+    (win) => {
+      const original = win.setInterval.bind(win);
+      win.setInterval = (fn, ms, ...args) => {
+        if (ms === 900000 || ms === 3600000) timers.set(ms, fn);
+        return original(fn, ms, ...args);
+      };
+    },
+  );
+  await element('main[data-catalog="catalog-1"]');
+  await delay(80);
+  assert.equal(
+    JSON.parse(w.localStorage.lastLibrary).items[0].version,
+    "1.2.3",
+  );
+  timers.get(900000)();
+  await element('main[data-catalog="catalog-2"]');
+  timers.get(3600000)();
+  const later = await element(".managerUpdate button");
+  assert.deepEqual(checks, [false, false]);
+  later.click();
+  await delay(120);
+});
+
 test("offline startup logs the error without opening a dialog", async (t) => {
   const { element, w } = await mount(t, undefined, () =>
     Promise.reject("network"),
