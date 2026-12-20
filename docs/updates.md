@@ -166,10 +166,14 @@ folder. Select **Settings**, **System**, and **Check for updates**.
 Select **Update app**. Restart the application. Check the version, path,
 and settings.
 
-To restore the previous executable, close Manager. Rename the new
-executable. Give the file with the suffix `.vX.Y.Z.previous.exe` the
-original name. If a previous file already has the required backup name,
-Manager stops the replacement.
+Start the new version to complete the update. Manager keeps one previous
+version in `%LOCALAPPDATA%\Allods Open Addons\updates\previous.exe`.
+If the executable is on a different volume, a temporary file with the
+suffix `.aoa-pending.exe` stays beside it until the next start.
+
+To restore the previous version, close Manager. Rename the current
+executable. Copy `previous.exe` to the original folder and give the copy
+the original name. Do not run the copy in the updates folder.
 
 ## Replace a key
 
