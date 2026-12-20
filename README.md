@@ -47,7 +47,7 @@ It also checks every six hours while it is open.
 
 Manager updates one addon at a time. It keeps the installation format.
 Before replacement, it copies the installed addon and its existing
-configuration folders to `backups` next to the executable. The manifest
+configuration folders to `%LOCALAPPDATA%\Allods Open Addons\backups`. The manifest
 specifies the configuration folders. Each copy has a `backup.json` file
 with the old version, new version, and list of saved folders.
 
@@ -59,7 +59,7 @@ not install new addons or restore copies from the user interface.
 In **Settings**, go to **System**. Select **Check for updates**.
 If an update is available, select **Update app**. Restart Manager after
 the update. Manager keeps the same executable path and saves the previous
-version next to the executable. A local build with no public update key
+version in `%LOCALAPPDATA%\Allods Open Addons\updates\previous.exe` after restart. A local build with no public update key
 cannot verify an update. See [Manager releases](docs/updates.md).
 
 ## Settings and logs
