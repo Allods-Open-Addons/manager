@@ -1,3 +1,7 @@
+## v0.5.0
+
+- Фоновая проверка обновлений, сворачивание в трей и сохранение списка аддонов (#17)
+
 ## v0.4.2
 
 - Fix catalog verification in Windows temp paths with spaces or Unicode (#15)

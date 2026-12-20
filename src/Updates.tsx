@@ -47,8 +47,21 @@ export function useUpdates(
   React.useEffect(() => {
     if ("__TAURI_INTERNALS__" in window) void run(true);
   }, []);
+  React.useEffect(() => {
+    if (
+      !("__TAURI_INTERNALS__" in window) ||
+      open ||
+      busy ||
+      install ||
+      phase === "installed" ||
+      phase === "simulated"
+    )
+      return;
+    const timer = setInterval(() => void run(true), 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [phase, open]);
   async function run(startup = false) {
-    if (busy || pending.current) return;
+    if (busy || pending.current || (startup && install)) return;
     pending.current = true;
     setPhase(install ? "installing" : "checking");
     try {
@@ -60,7 +73,7 @@ export function useUpdates(
         setPhase("idle");
         return;
       }
-      if (startup && result.status === "available") show(true);
+      if (result.status === "available") show(true);
       setPhase(result.status);
       setVersion(result.version);
       record(
@@ -153,7 +166,7 @@ export function useUpdates(
           )
         }
         disabled={busy || phase === "installed"}
-        onClick={() => void run()}
+        onClick={() => (install ? show(true) : void run())}
       >
         {tr(install ? "Обновить приложение" : "Проверить наличие обновлений")}
       </Button>

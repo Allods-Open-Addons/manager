@@ -274,16 +274,57 @@ async fn export_log(content: String, language: String) -> Result<(), String> {
     .map_err(|_| "Export failed".into())
 }
 
+fn restore_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let open = MenuItem::with_id(app, "open", "Открыть / Open", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Выход / Exit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    TrayIconBuilder::new()
+        .icon(
+            app.default_window_icon()
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("Missing application icon"))?,
+        )
+        .tooltip("Allods Open Addons")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => restore_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                restore_window(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
 fn main() {
     tracing_subscriber::fmt().with_target(false).init();
     let test = smoke();
     let mut builder = tauri::Builder::default();
     if !test {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            restore_window(app);
         }));
     }
     builder
@@ -316,6 +357,19 @@ fn main() {
             } else {
                 if cfg!(feature = "demo") {
                     window.set_title("Allods Open Addons · Demo")?;
+                }
+                if let Err(error) = setup_tray(app) {
+                    tracing::warn!("Tray unavailable: {error}");
+                } else {
+                    let main = window.clone();
+                    window.on_window_event(move |event| {
+                        if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                            && store::close_to_tray(None).unwrap_or(false)
+                            && main.hide().is_ok()
+                        {
+                            api.prevent_close();
+                        }
+                    });
                 }
                 window.show()?;
             }
