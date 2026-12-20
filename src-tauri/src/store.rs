@@ -47,6 +47,8 @@ struct Game {
 }
 #[derive(Serialize, Deserialize)]
 struct Settings {
+    #[serde(default, rename = "closeToTray")]
+    close_to_tray: bool,
     #[serde(default, rename = "autoUpdateAddons")]
     auto_update: bool,
     #[cfg(feature = "demo")]
@@ -113,6 +115,7 @@ fn initialize(home: &Path, defaults: Interface, limit: Limit) -> Result<Settings
     defaults.validate()?;
     limit.bytes()?;
     let initial = Settings {
+        close_to_tray: false,
         auto_update: false,
         #[cfg(feature = "demo")]
         demo_startup: false,
@@ -186,6 +189,14 @@ pub fn previous() -> Result<Option<Accepted>> {
 }
 pub fn accept(value: &Accepted) -> Result<()> {
     write_json(&home()?.join("registry/trusted.json"), value)
+}
+
+pub fn close_to_tray(enabled: Option<bool>) -> Result<bool> {
+    let root = home()?;
+    if let Some(value) = enabled {
+        edit_at(&root, |s| s.close_to_tray = value)?;
+    }
+    Ok(settings(&root)?.close_to_tray)
 }
 
 pub fn auto_update(enabled: Option<bool>) -> Result<bool> {

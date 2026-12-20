@@ -9,7 +9,7 @@ tauri-build="2"
 
 [dependencies]
 base64="0.22"
-tauri = { version="2", features=["custom-protocol"] }
+tauri = { version="2", features=["custom-protocol","tray-icon"] }
 tauri-plugin-single-instance="2"
 rfd="0.17"
 anyhow="1"

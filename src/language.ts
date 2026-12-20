@@ -55,6 +55,12 @@ const en: Record<string, string> = {
   "Переустанавливаем аддоны…": "Reinstalling addons…",
   "Обновляем аддоны…": "Updating addons…",
   "Переустановлено аддонов · ": "Reinstalled addons · ",
+  "Сворачивать в трей при закрытии окна":
+    "Minimize to the system tray on close",
+  "Если выключено, закрытие окна завершает работу Manager.":
+    "When off, closing the window exits Manager.",
+  "Игра запущена. Показан последний сохранённый список.":
+    "Game running. Showing the last saved list.",
   "Запускать при входе в Windows": "Start when I sign in to Windows",
   "Автоматически обновлять аддоны": "Update addons automatically",
   "Не удалось изменить настройку.": "Could not change this setting.",
