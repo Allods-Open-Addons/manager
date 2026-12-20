@@ -1,12 +1,12 @@
 {
-  "base": "3eb2408c515f24045b412d9a01d035b958ae9decb12de136f691a6fab4deed38",
-  "version": "0.4.1",
+  "base": "dd1566d35caec2944cf22fd65ceab379997ffc7fe66f0a93157e487d0c1d76e0",
+  "version": "0.4.2",
   "mode": "patch",
   "prs": [
     {
-      "number": 13,
-      "sha": "a1a94bf3b66b24322db1754279bc874cca5eeedcbccb0179eac1bdce500fa17a",
-      "branch": "fix/portable-cleanup"
+      "number": 15,
+      "sha": "fa11f9adaebbf672f74a6e828da0dbf8d67da462e45c7c4ae210e7b830162fb6",
+      "branch": "fix/catalog-temp-path"
     }
   ]
 }

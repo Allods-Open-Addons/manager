@@ -1,3 +1,7 @@
+## v0.4.2
+
+- Fix catalog verification in Windows temp paths with spaces or Unicode (#15)
+
 ## v0.4.1
 
 - Перенести копии в LocalAppData и очищать старые версии Manager (#13)
