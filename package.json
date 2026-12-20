@@ -2,7 +2,7 @@
   "name": "allods-open-addons",
   "private": true,
   "license": "MIT",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "scripts": {
     "check:ui": "eslint . --max-warnings 0 && prettier --check src tools tests eslint.config.mjs package.json tsconfig.json && npm run build -- --test && node --test tests/ui.test.cjs tests/release.test.cjs tests/pipeline.test.cjs",
     "lint": "eslint . --max-warnings 0 && prettier --check src tools tests eslint.config.mjs package.json tsconfig.json && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --tests -- -D warnings",

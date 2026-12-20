@@ -52,6 +52,12 @@ fn ready(app: tauri::AppHandle, success: bool, label: Option<String>) {
     let _ = label;
     if smoke() {
         app.exit(if success { 0 } else { 1 });
+    } else if !cfg!(feature = "demo") {
+        tauri::async_runtime::spawn_blocking(|| {
+            if update::on_ready().is_err() {
+                eprintln!("Manager data migration incomplete");
+            }
+        });
     }
 }
 #[tauri::command]

@@ -80,5 +80,4 @@ signature checks. Open `dist/load/report-cache.html` to compare the runs.
 The CSV files contain samples of private working set and private bytes.
 Short peaks can occur between samples.
 
-Before you remove build output, save any addon copies in the `backups`
-folder next to the executable.
+Manager stores addon copies in `%LOCALAPPDATA%\Allods Open Addons\backups`.

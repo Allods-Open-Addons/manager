@@ -39,6 +39,77 @@ fn check_dir(p: &Path) -> Result<()> {
     ensure!(m.is_dir(), "Expected directory");
     Ok(())
 }
+pub(crate) fn migrate_backups(dir: &Path, home: &Path) -> Result<()> {
+    let source = dir.join("backups");
+    let target = home.join("backups");
+    if !occupied(&source)? {
+        return Ok(());
+    }
+    check_dir(&source)?;
+    fs::create_dir_all(&target)?;
+    check_dir(&target)?;
+    let from = source.canonicalize()?;
+    let to = target.canonicalize()?;
+    if from.starts_with(&to) || to.starts_with(&from) {
+        return Ok(());
+    }
+    let mut moved = false;
+    for item in fs::read_dir(&source)? {
+        let item = item?;
+        let p = item.path();
+        let dst = target.join(item.file_name());
+        if check_dir(&p).is_err() || occupied(&dst)? {
+            continue;
+        }
+        let manifest = p.join("backup.json");
+        let Ok(m) = fs::symlink_metadata(&manifest) else {
+            continue;
+        };
+        if !m.is_file() || library::safe(&m).is_err() || m.len() > 65536 {
+            continue;
+        }
+        let Ok(v) = serde_json::from_slice::<Value>(&fs::read(manifest)?) else {
+            continue;
+        };
+        let Some(name) = v["name"].as_str() else {
+            continue;
+        };
+        if !item
+            .file_name()
+            .to_string_lossy()
+            .strip_prefix(&format!("{name}-"))
+            .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+            || !v["id"]
+                .as_str()
+                .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
+            || !v["configs"].is_array()
+            || !matches!(v["operation"].as_str(), Some("install" | "remove"))
+        {
+            continue;
+        }
+        if let Err(e) = move_new(&p, &dst) {
+            if e.downcast_ref::<std::io::Error>()
+                .and_then(|e| e.raw_os_error())
+                != Some(17)
+            {
+                continue;
+            }
+            let stage = tempfile::tempdir_in(&target)?;
+            let copy = stage.path().join("snapshot");
+            copy_tree(&p, &copy, || "closed")?;
+            compare_tree(&p, &copy, || "closed")?;
+            move_new(&copy, &dst)?;
+            compare_tree(&p, &dst, || "closed")?;
+            fs::remove_dir_all(&p)?;
+        }
+        moved = true;
+    }
+    if moved {
+        let _ = fs::remove_dir(source);
+    }
+    Ok(())
+}
+
 fn copy_tree(src: &Path, dst: &Path, probe: fn() -> &'static str) -> Result<()> {
     library::guard(probe())?;
     let meta = fs::symlink_metadata(src)?;
@@ -165,14 +236,15 @@ fn occupied(path: &Path) -> Result<bool> {
     }
 }
 
-// MoveFileW does not replace an existing destination, even if a file appears after the scan.
-fn move_new(from: &Path, to: &Path) -> Result<()> {
+// MoveFileExW with no flags does not replace an existing destination, even if a file appears after the scan.
+pub(crate) fn move_new(from: &Path, to: &Path) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
     let (src, dst) = (wide(from), wide(to));
     // SAFETY: Both paths are NUL-terminated and remain alive for the call.
-    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileW(src.as_ptr(), dst.as_ptr()) }
-        == 0
+    if unsafe {
+        windows_sys::Win32::Storage::FileSystem::MoveFileExW(src.as_ptr(), dst.as_ptr(), 0)
+    } == 0
     {
         return Err(std::io::Error::last_os_error().into());
     }
@@ -441,11 +513,7 @@ pub async fn remove(inv: &Inventory, id: String, version: String, keep: bool) ->
             probe: library::state,
             enabled: || true,
         };
-        job.remove(
-            &folder,
-            &std::env::current_exe()?.with_file_name("backups"),
-            keep,
-        )
+        job.remove(&folder, &store::home()?.join("backups"), keep)
     })
     .await?
 }
@@ -492,11 +560,7 @@ pub async fn install(
             probe: library::state,
             enabled: || true,
         };
-        job.apply(
-            &folder,
-            &std::env::current_exe()?.with_file_name("backups"),
-            &bytes,
-        )
+        job.apply(&folder, &store::home()?.join("backups"), &bytes)
     })
     .await?
 }
@@ -519,7 +583,7 @@ async fn download(client: &reqwest::Client, entry: &Value) -> Result<Vec<u8>> {
 }
 pub fn update(inv: &Inventory, versions: &[Version], mut result: Value) -> Result<Value> {
     let folder = PathBuf::from(result["folder"].as_str().context("Missing path")?);
-    let backups = std::env::current_exe()?.with_file_name("backups");
+    let backups = store::home()?.join("backups");
     let mut client = None;
     let mut updated = 0;
     let mut failed = 0;
@@ -885,6 +949,26 @@ mod tests {
                 assert_eq!(fs::read(copy.join("Configs/Sample/prefs"))?, b"test");
             }
         }
+        Ok(())
+    }
+    #[test]
+    fn migrate_only_recognized_snapshots() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path().join("data");
+        let src = dir.path().join("backups");
+        let snap = src.join("Sample-123abc");
+        fs::create_dir_all(&snap)?;
+        fs::write(snap.join("backup.json"),json!({"operation":"install","name":"Sample","id":"3bde5705-525d-5893-8988-9a39dba20967","configs":[]}).to_string())?;
+        fs::write(snap.join("prefs"), "config")?;
+        fs::write(src.join("private"), "keep")?;
+        migrate_backups(dir.path(), &home)?;
+        migrate_backups(dir.path(), &home)?;
+        assert!(!snap.exists());
+        assert_eq!(
+            fs::read(home.join("backups/Sample-123abc/prefs"))?,
+            b"config"
+        );
+        assert!(src.join("private").exists());
         Ok(())
     }
     #[test]

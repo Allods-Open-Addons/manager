@@ -1,12 +1,12 @@
 {
-  "base": "e88477b4a10c52f4651336505dd48bb583fb1bc29e7652192dfef7727fd0e396",
-  "version": "0.4.0",
-  "mode": "auto",
+  "base": "3eb2408c515f24045b412d9a01d035b958ae9decb12de136f691a6fab4deed38",
+  "version": "0.4.1",
+  "mode": "patch",
   "prs": [
     {
-      "number": 11,
-      "sha": "c841d038feb9ee7c9319c8eeb0291ceee9c56e3fa0c1a7e71d742fc2d9812731",
-      "branch": "feature/startup-manager-updates"
+      "number": 13,
+      "sha": "a1a94bf3b66b24322db1754279bc874cca5eeedcbccb0179eac1bdce500fa17a",
+      "branch": "fix/portable-cleanup"
     }
   ]
 }
